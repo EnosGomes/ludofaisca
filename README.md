@@ -27,7 +27,7 @@ O servidor dorme depois de 15 minutos sem ninguém e leva cerca de 1 minuto para
 
 ### Endereços aceitos
 
-O servidor só aceita conexões do GitHub Pages (`https://enosgomes.github.io`), do app da TV e do próprio endereço do Render. Para liberar outro site, mude `ALLOWED_ORIGINS` no painel do Render (vários endereços separados por vírgula).
+O servidor aceita conexões de qualquer endereço (GitHub Pages, o próprio Render, apps da TV). Para restringir, crie a variável `ALLOWED_ORIGINS` no painel do Render com os endereços separados por vírgula.
 
 ## Testar o servidor no computador
 

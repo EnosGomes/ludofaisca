@@ -16,8 +16,9 @@ const E = (() => {
 })();
 
 const PORT = +process.env.PORT || 8080;
-/* endereços de site que podem abrir conexão; o app da TV não manda endereço e sempre entra */
-const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://enosgomes.github.io').split(',').map(s => s.trim()).filter(Boolean);
+/* endereços de site que podem abrir conexão. Padrão: todos, para o jogo funcionar de qualquer lugar
+   (GitHub Pages, o próprio Render, app da TV, app da LG). Para restringir, defina ALLOWED_ORIGINS. */
+const ORIGINS = (process.env.ALLOWED_ORIGINS || '*').split(',').map(s => s.trim()).filter(Boolean);
 /* LUDO_TEST=1 encurta as esperas para os testes automáticos */
 const K = process.env.LUDO_K ? +process.env.LUDO_K : process.env.LUDO_TEST ? 0.02 : 1;
 const T = { bot: 420 * K, pick: 1300 * K, grace: 15000 * K, back: 300000 * K, empty: 60000 * K, ack: 12000 * K, lock: 60000 * K, ping: 5000 };
@@ -257,6 +258,7 @@ function hubMsg(ws, ctx, m) {
   }
   if (ctx.phone) {
     const { h, s } = ctx.phone;
+    if (m.t === 'bye' && h.phones[s] === ws) { h.phones[s] = null; ctx.phone = null; send(h.ws, { t: 'pbye', s }); return true; }
     if (m.t === 'b' && typeof m.x === 'string' && /^[du]\d{1,2}$/.test(m.x) && h.phones[s] === ws) send(h.ws, { t: 'pb', s, x: m.x });
     return true; /* 'p' é só para manter a conexão viva */
   }

@@ -9,6 +9,3 @@ services:
     startCommand: node server/server.js
     healthCheckPath: /health
     autoDeploy: true
-    envVars:
-      - key: ALLOWED_ORIGINS
-        value: https://enosgomes.github.io

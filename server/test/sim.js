@@ -182,8 +182,8 @@ class Dev {
     await sleep(100);
     ok(A.closed === 4000, 'abrir o jogo em outra aba fecha a conexão antiga');
     let refused = false;
-    await new Dev('Estranho').open('https://site-estranho.com').catch(() => refused = true);
-    ok(refused, 'site de outro endereço não conecta');
+    await new Dev('Render').open('https://ludo-faisca.onrender.com').catch(() => refused = true);
+    ok(!refused, 'jogo aberto pelo endereço do Render conecta');
     const ok2 = await new Dev('TV').open().then(() => true, () => false);
     ok(ok2, 'app da TV (sem endereço) conecta');
     const S = await new Dev('Spam').open();
@@ -213,6 +213,8 @@ class Dev {
     ok(bad.got[0] === 'semjogo', 'código errado avisa o celular');
     ph.close(); await sleep(100);
     ok(host.got.some(x => x.includes('"poff"')), 'celular desligou: o jogo fica sabendo');
+    const ph2 = await raw(); ph2.send(JSON.stringify({ t: 'phone', h: hub.code, s: 1 })); await sleep(50); ph2.send(JSON.stringify({ t: 'bye' })); await sleep(50);
+    ok(host.got.some(x => x === JSON.stringify({ t: 'pbye', s: 1 })), 'Sair no celular avisa o jogo');
     host.close(); bad.close();
   }
   console.log(fails ? `\n${fails} FALHAS` : '\nTudo certo');

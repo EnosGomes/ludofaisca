@@ -990,7 +990,10 @@ function human(p){const L=G.phase==='choose'?E.legal(G):[];
    $('box').querySelectorAll('[data-n]').forEach(b=>{b.onfocus=()=>V.see=+b.dataset.n;b.onmouseenter=()=>{if(!b.disabled)b.focus()}});{const a=document.activeElement;V.see=a&&a.dataset.n?+a.dataset.n:1}
    waiter.num=n=>{close();done(()=>act('pick',n))};$('box').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{waiter.num(+b.dataset.n)})};waiter.show()}})}
 function begin(g,el=0,win=false){$('turn').classList.remove('on');glow(null);G=g;{const h=g.players.filter(p=>p&&p.type==='human');if(h.length===1)h[0].pad=null}elapsed=el;seenWin=win;V=null;anims=[];parts=[];waiter=null;lastTurn=-1;last=[0,0,0,0];paused=false;close();document.body.classList.remove('setup','wait');$('ban').classList.remove('on');$('bRoll').hidden=true;$('time').textContent=fmt(el);if(document.activeElement)document.activeElement.blur();theme(g.opt&&g.opt.xmas);dice=null;setDie(0);document.body.classList.toggle('onl',ON.live);$('bEmo').hidden=!ON.live;sync();size();(ON.live?loopOn:loop)()}
-function start(){const seats=S.seats.map((s,i)=>({type:s.type,name:s.type==='bot'?NAME[i]:label(i),pad:s.type==='human'?s.pad:null}));
+/* quem ficou sem controle: só uma pessoa joga no teclado, mouse ou toque deste aparelho; as outras cores viram bots */
+const extraBots=()=>{const free=humans().filter(s=>s.pad==null);return humans().length>1?free.slice(1):[]};
+function start(){const xb=extraBots(),seats=S.seats.map((s,i)=>{const bot=s.type==='bot'||xb.includes(s);return{type:bot?'bot':'human',name:bot?NAME[i]:label(i),pad:bot?null:s.pad}});
+ if(xb.length)toast(xb.length>1?`${xb.length} cores sem controle viraram bots`:'A cor sem controle virou bot');
  begin(E.create(S.mode,seats,S.quick,{sup:!!S.sup,free:!!S.free,xmas:!!S.xmas}))}
 function toMenu(){run++;$('turn').classList.remove('on');glow(null);anims=[];G=V=null;waiter=null;paused=false;close();document.body.classList.remove('wait');document.body.classList.add('setup');defaults();theme(false);go(1)}
 
@@ -1066,13 +1069,13 @@ function menu(){if(step==='on')return onMenu();const f=document.activeElement&&d
  <div class="cards">${S.seats.map((s,i)=>{const on=s.type==='human';return`<div class="who s${i} ${on?'on':''}" style="--c:${COL[i]}"><button id="w${i}" aria-pressed="${on}" aria-label="${NAME[i]}: ${on?'pessoa':'bot'}"><span class="tick">${TICK}</span><img src="${faceOf(i)}" alt=""><b>${NAME[i]}</b><span class="tag">${on?MAN+'Pessoa':ROB+'Bot'}</span></button>${on?`<button class="name" id="n${i}" aria-label="Mudar o nome: ${esc(label(i))}">${PEN} ${esc(label(i))}</button>`:''}</div>`}).join('')}</div>
  <button class="btn main go" id="bNext">Continuar</button>`;
  else{const wait=H.filter(s=>s.pad==null),next=wait[0];
- h=head(n>1?'Liguem os controles':'Últimos ajustes')+(n>1?`${(()=>{const qr='';return`<div class="pq ${qr?'two':''}"><div class="pair">${S.seats.map((s,i)=>s.type!=='human'?'':`<div class="s${i} ${s.pad!=null?'ok':s===next?'now':''}" style="--c:${COL[i]}"><img src="${faceOf(i)}" alt="">${esc(label(i))}<span>${s.pad!=null?TICK+` ${padName(s.pad)} pronto`:s===next?'Aperte A no controle ou use o celular':'Aguardando a vez'}</span><button class="btn sm ph" data-s="${i}">${PHONE} ${s.pad>=12?'Celular ligado':'Usar celular'}</button></div>`).join('')}</div>${qr}</div><p class="sub">${padBlocked?'<b>Este navegador não libera controles nesta página.</b> Abra o arquivo do jogo direto no navegador.':wait.length?'Cada pessoa aperta A no próprio controle, uma de cada vez, ou toca em <b>Usar celular</b> e lê o QR Code. B desfaz.':'<b>Todos prontos!</b>'}</p>`})()}`:
+ h=head(n>1?'Liguem os controles':'Últimos ajustes')+(n>1?`${(()=>{const qr='';return`<div class="pq ${qr?'two':''}"><div class="pair">${S.seats.map((s,i)=>s.type!=='human'?'':`<div class="s${i} ${s.pad!=null?'ok':s===next?'now':''}" style="--c:${COL[i]}"><img src="${faceOf(i)}" alt="">${esc(label(i))}<span>${s.pad!=null?TICK+` ${padName(s.pad)} pronto`:s===next?'Aperte A no controle ou use o celular':'Aguardando a vez'}</span><button class="btn sm ph" data-s="${i}">${PHONE} ${s.pad>=12?'Celular ligado':'Usar celular'}</button></div>`).join('')}</div>${qr}</div><p class="sub">${padBlocked?'<b>Este navegador não libera controles nesta página.</b> Abra o arquivo do jogo direto no navegador.':wait.length?'Cada pessoa aperta A no próprio controle, uma de cada vez, ou toca em <b>Usar celular</b> e lê o QR Code. B desfaz. Sem controle, só uma pessoa joga no teclado, mouse ou toque; as outras cores viram bots.':'<b>Todos prontos!</b>'}</p>`})()}`:
  `<p class="sub"><b>${esc(label(S.seats.indexOf(H[0])))}</b> pode jogar com controle, controle remoto da TV, teclado, mouse ou toque. É só usar.</p><div class="phrow"><button class="btn ph" data-s="${S.seats.indexOf(H[0])}">${PHONE} ${H[0].pad>=12?'Celular ligado':'Jogar pelo celular'}</button></div>`)+
  (()=>{const box=(t,a,w)=>`<div class="opt ${w}"><h3>${t}</h3><div class="seg">${a}</div></div>`,M=[];
   if(b)M.push(['Bots',opt('eEasy',S.easy,'Fáceis')+opt('eNorm',!S.easy,'Normais')]);M.push(['Velocidade',opt('vNorm',!S.fast,'Normal')+opt('vFast',S.fast,'Rápida')]);
   if(S.mode==='power')M.push(['Super força',opt('uOff',!S.sup,'Desligada')+opt('uOn',!!S.sup,'Ligada')]);M.push(['Modo Natal',opt('xOff',!S.xmas,'Desligado')+opt('xOn',!!S.xmas,'Ligado')]);
   return`<div class="six">${box('Como os peões saem no começo?',opt('gSix',!S.quick,'Só tirando 6 no dado')+opt('gOne',!!S.quick,'Cada um já começa com 1 peão'),'w6')}${box('E se todos voltarem para casa?',opt('fSix',!S.free,'Precisa tirar 6 de novo')+opt('fOne',!!S.free,'Escolhe um peão e sai'),'w6')}${M.map(m=>box(m[0],m[1],'w'+12/M.length+(m[0]==='Modo Natal'?' nat':''))).join('')}</div>`})()+`
- <button class="btn main go" id="bStart">${n>1&&wait.length?'Começar mesmo assim':'Começar partida'}</button>${n>1&&wait.length?'<p class="sub">Quem ficar sem controle joga pelo controle remoto da TV.</p>':''}`}
+ <button class="btn main go" id="bStart">${(k=>k?`Começar: ${k} ${k>1?'cores sem controle viram bots':'cor sem controle vira bot'}`:'Começar partida')(n>1?extraBots().length:0)}</button>${n>1&&wait.length?'<p class="sub">Quem ficar sem controle joga pelo controle remoto da TV.</p>':''}`}
  $('scr').className='st'+step+(n>1?' many':'');$('scr').innerHTML=h;$('scr').querySelectorAll('.ph[data-s]').forEach(b=>b.onclick=()=>phoneBox(+b.dataset.s));
  const set=(id,k,v)=>{if($(id))on(id,()=>{S[k]=v;keep();if(k==='xmas'){theme(v);if(v)setTimeout(()=>jingle(6),60)}menu()})};
  if(step===1){on('mPow',()=>{S.mode='power';keep();go(2)});on('mCla',()=>{S.mode='classic';keep();go(2)});on('mOn',goOnline);on('oView',()=>viewBox(()=>{close();$('oView').focus()}));on('oHelp',()=>help(()=>{close();$('oHelp').focus()}));on('oFull',full);if(saved)on('bCont',()=>begin(saved.g,saved.el,saved.win))}
@@ -1394,7 +1397,8 @@ setInterval(()=>{if(HUB.ws&&HUB.ws.readyState===1)HUB.ws.send('{"t":"p"}')},2000
 function hubMsg(m){
  if(m.t==='hub'){const fresh=m.code!==HUB.code;HUB.code=m.code;HUB.key=m.key;HUB.state='ready';if(fresh)[0,1,2,3].forEach(phoneOff);(m.on||[]).forEach((o,s)=>o&&phoneOn(s,true));for(const i in phTold)if(i>=12)delete phTold[i];hubUi()}
  else if(m.t==='pon')phoneOn(m.s);else if(m.t==='poff')phoneOff(m.s);
- else if(m.t==='pb'&&typeof m.x==='string')VP.btn(12+m.s,+m.x.slice(1),m.x[0]==='d')}
+ else if(m.t==='pb'&&typeof m.x==='string')VP.btn(12+m.s,+m.x.slice(1),m.x[0]==='d');
+ else if(m.t==='pbye')phoneBye(m.s)}
 const hubTell=(s,x)=>{if(HUB.ws&&HUB.ws.readyState===1)HUB.ws.send(JSON.stringify({t:'pt',s,x}))};
 const who=s=>G?nm(s):label(s);
 function phoneOn(s,quiet){const i=12+s;VP.on(i);HUB.on[s]=1;delete phTold[i];
@@ -1403,6 +1407,11 @@ function phoneOn(s,quiet){const i=12+s;VP.on(i);HUB.on[s]=1;delete phTold[i];
  if(!quiet){SFX.good();toast(`Celular de ${who(s)} conectado`)}
  if(modal==='phone'&&phFor===s){close();phFor=-1;if(!G)menu();else resume()}else{hubUi();if(!G&&!modal)menu()}}
 function phoneOff(s){VP.off(12+s);HUB.on[s]=0;hubUi()}
+/* a pessoa tocou em Sair no celular: na partida, um bot assume a cor; no menu, a cor fica sem controle */
+function phoneBye(s){phoneOff(s);const i=12+s;
+ if(G){const p=G.players[s];if(p&&p.type==='human'&&p.pad===i){p.type='bot';p.pad=null;if(lost&&lost.s===s){lost=null;close();resume()}toast(`${p.name} saiu: um bot assume a cor`);panels();if(G.turn===s&&waiter){dropWaitLocal();void loop()}}}
+ else{const q=S.seats[s];if(q&&q.pad===i){q.pad=null;toast(`Celular de ${label(s)} saiu`);if(!modal)menu()}}}
+function dropWaitLocal(){waiter=null;if(modal==='pick')close();document.body.classList.remove('wait','rolling','picking');$('bRoll').hidden=true}
 let phFor=-1;
 function phoneBox(s,back){phFor=s;HUB.draw=()=>{const b=$('phb');if(modal!=='phone'||phFor!==s||!b)return;
   const u=HUB.code?`${SERVER}/controle?h=${HUB.code}&s=${s}`:'',loc=HUB.state==='fail'&&phoneUrl();
