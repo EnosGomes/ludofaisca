@@ -20,7 +20,7 @@ const PORT = +process.env.PORT || 8080;
 const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://enosgomes.github.io').split(',').map(s => s.trim()).filter(Boolean);
 /* LUDO_TEST=1 encurta as esperas para os testes automáticos */
 const K = process.env.LUDO_K ? +process.env.LUDO_K : process.env.LUDO_TEST ? 0.02 : 1;
-const T = { bot: 420 * K, pick: 1300 * K, grace: 15000 * K, back: 300000 * K, empty: 120000 * K, ack: 12000 * K, lock: 60000 * K, ping: 5000 };
+const T = { bot: 420 * K, pick: 1300 * K, grace: 15000 * K, back: 300000 * K, empty: 60000 * K, ack: 12000 * K, lock: 60000 * K, ping: 5000 };
 const LIMIT = { rooms: 50, seats: 4, rate: process.env.LUDO_TEST ? 3000 : 20, size: 2048, tries: 5 };
 const NAME = ['Vermelho', 'Azul', 'Amarelo', 'Verde'];
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; /* sem O, 0, I e 1 */
@@ -98,7 +98,8 @@ function fixHost(r) {
   if (n) r.host = n.id;
 }
 
-/* sem pessoas, a sala fecha; sem ninguém conectado, fecha depois de 2 minutos */
+/* sem pessoas, a sala fecha na hora; sem ninguém conectado, a partida para e a sala fecha depois de 1 minuto
+   (dá tempo de quem caiu por internet lenta voltar) */
 function checkEmpty(r) {
   if (!people(r).length) return closeRoom(r);
   clearTimeout(r.emptyT); r.emptyT = null;
@@ -175,6 +176,7 @@ function botMove(r) {
    pessoa que caiu ganha 15 segundos no começo da vez dela */
 function pump(r) {
   if (!rooms.has(r.code) || r.state !== 'play' || r.wait || r.timer) return;
+  if (!online(r).length) return; /* bots nunca jogam sozinhos */
   const G = r.G, s = G.turn, p = G.players[s], seat = r.seats[s];
   const at = (ms, f) => { r.timer = setTimeout(() => { r.timer = null; f(); }, ms); };
   const delay = G.phase === 'pick' ? T.pick : T.bot;
