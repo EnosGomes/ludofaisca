@@ -73,6 +73,7 @@ const elapsed = r => r.startAt ? Math.round((now() - r.startAt) / 1000) : 0;
 function listRooms() {
   const out = [];
   for (const r of rooms.values()) {
+    if (!online(r).length) continue; /* ninguém conectado: a sala só espera quem caiu voltar */
     const n = people(r).length, bots = r.seats.some((s, i) => s && s.kind === 'bot' && (!r.G || r.G.players[i]));
     const open = r.state === 'wait' ? n < LIMIT.seats : bots;
     out.push({ code: r.code, mode: r.mode, xmas: r.opt.xmas, lock: !!r.hash, ping: worstPing(r), n, state: r.state, open });

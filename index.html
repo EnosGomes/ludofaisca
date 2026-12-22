@@ -239,6 +239,7 @@ body{background:repeating-conic-gradient(from 0deg at 50% 50%,#004551 0 11.25deg
 .fillrow{max-width:44rem;width:100%;margin:auto;grid-template-columns:auto minmax(0,1fr);align-items:center;display:grid}.fillrow h3{text-align:center}
 @media(max-width:600px){.fillrow{grid-template-columns:1fr}}
 .ov-room .go{position:static}
+.lv{width:100%;max-width:44rem;margin:0 auto;display:block;background:#0006}.lv .i{margin-right:.4em}
 </style>
 <section id="menu"><div id="scr"></div></section>
 </main>
@@ -1279,7 +1280,7 @@ function emoBox(back){open('emo',`<h2>Emojis</h2><p>Todo mundo na sala vê por 3
 function pauseOn(){if(modal&&modal!=='pick')return;if(modal)close();const code=ON.room?ON.room.code:'';
  open('pause',`<h2>Menu</h2><p>Sala ${code}. A partida continua para todos enquanto este menu está aberto.</p><button class="btn main" id="q1">Continuar</button><div class="g2"><button class="btn" id="q9">Emojis</button><button class="btn" id="q6">Som: ${S.sound?'ligado':'desligado'}</button><button class="btn" id="q8">Cores e brilho</button><button class="btn" id="q5">Sair da sala</button></div>${window.AndroidTV?'<button class="btn" id="q7">Sair do jogo</button>':''}`,resume);
  const back=()=>{close();pauseOn()};
- on('q1',resume);on('q9',()=>emoBox(resume));on('q6',()=>soundBox(back));on('q8',()=>viewBox(back));if($('q7'))on('q7',()=>AndroidTV.exit());
+ on('q1',resume);on('q9',()=>emoBox(resume));on('q6',()=>soundBox(back));on('q8',()=>viewBox(back));if($('q7'))on('q7',()=>{netSend({t:'leave'});setTimeout(()=>AndroidTV.exit(),150)});
  on('q5',()=>{open('exit',`<h2>Sair da sala?</h2><p>Um bot passa a jogar com a sua cor até o fim da partida.</p><button class="btn main" id="x1">Continuar jogando</button><button class="btn" id="x2">Sair da sala</button>`,back);on('x1',resume);on('x2',leaveRoom)})}
 function showEndOn(){const pw=G.mode==='power',o=G.ranks.map(s=>[s,G.players[s]]),R=ON.room,host=R&&R.host===ON.me,hn=R&&R.host>=0&&R.seats[R.host]?R.seats[R.host].name:'o dono';
  open('end',`<h2>${esc(nm(G.ranks[0]))} venceu!</h2><p>Tempo de jogo: ${fmt(elapsed)}</p><div class="rank ${pw?'pw4':''}">${o.map(([s,p])=>`<div style="--c:${s===2?'#a86e08':COL[s]}"><span class="big">${p.rank}º</span><span class="nm">${esc(p.name)}${s===ON.me?' (você)':''}</span><span>${IC.sw} ${p.kills}</span><span>${IC.sk} ${p.deaths}</span>${pw?`<span>${IC.sn} ${p.stuck||0}</span><span>${IC.bo} ${p.got||0}</span>`:''}</div>`).join('')}</div>
@@ -1329,8 +1330,8 @@ function onMenu(){let f=document.activeElement&&document.activeElement.id;const 
    if(x.k==='f')B.push(`<button class="btn sm" id="st${i}">Sentar aqui</button>`);else if(x.k==='b'&&host)B.push(`<button class="btn sm" id="bx${i}">Tirar bot</button>`);
    return`<div class="who s${i} ${x.k!=='f'?'on':''} ${me?'me':''}" id="os${i}" style="--c:${COL[i]}"><div class="card2"><img src="${faceOf(i)}" alt=""><b>${x.k==='h'?esc(x.name)+(me?' (você)':''):NAME[i]}</b>${tag}<span class="pgs" id="pg${i}">${x.k==='h'&&!x.off?pingTxt(x.ping):''}</span></div>${B.join('')}</div>`}).join('')}</div>
   <div class="emos" role="group" aria-label="Emojis">${EMO.map((e,i)=>`<button id="em${i}" aria-label="Emoji ${e}">${e}</button>`).join('')}</div>
-  ${host?`<div class="g2 rb"><button class="btn" id="oOpt">Mudar ajustes</button><button class="btn main" id="oGo" ${prob?'disabled':''}>Começar partida</button></div><p class="sub"><b>${esc(prob||'Todos prontos! Pode começar.')}</b></p>`
-   :`<button class="btn ${mine.ready?'':'main'} go" id="oRdy">${mine.ready?TICK+' Pronto. Toque para cancelar':'Estou pronto'}</button><p class="sub"><b>${mine.ready?`Esperando ${esc(hn)} começar a partida.`:'Aperte em pronto quando estiver preparado.'}</b></p>`}`}
+  ${host?`<div class="g2 rb"><button class="btn" id="oOpt">Mudar ajustes</button><button class="btn main" id="oGo" ${prob?'disabled':''}>Começar partida</button></div><p class="sub"><b>${esc(prob||'Todos prontos! Pode começar.')}</b></p><button class="btn lv" id="oLeave">${DOOR} Sair da sala</button>`
+   :`<button class="btn ${mine.ready?'':'main'} go" id="oRdy">${mine.ready?TICK+' Pronto. Toque para cancelar':'Estou pronto'}</button><p class="sub"><b>${mine.ready?`Esperando ${esc(hn)} começar a partida.`:'Aperte em pronto quando estiver preparado.'}</b></p><button class="btn lv" id="oLeave">${DOOR} Sair da sala</button>`}`}
  $('scr').className=cls;$('scr').innerHTML=h;
  const B=$('oBack');if(B)on('oBack',onBackKey);
  if($('oRetry'))on('oRetry',goOnline);if($('oNick'))on('oNick',()=>askNick(false));
@@ -1343,15 +1344,19 @@ function onMenu(){let f=document.activeElement&&document.activeElement.id;const 
   if($('pw'))on('pw',askNewPass);if($('pw1'))on('pw1',askNewPass);if($('pw0'))on('pw0',()=>{ON.pass='';menu();$('pw').focus()});
   on('oMake',()=>{const m={mode:c.mode,opt:{quick:c.quick,free:c.free,sup:c.mode==='power'&&c.sup,xmas:c.xmas,fast:c.fast}};if(ON.edit){netSend(Object.assign({t:'opts'},m));ON.edit=false;ON.view='room';menu()}else netSend(Object.assign({t:'create',pass:ON.pass,fill:c.fill||'bots'},m))})}
  if(v==='room'){const R=ON.room;R.seats.forEach((x,i)=>{if($('st'+i))on('st'+i,()=>netSend({t:'seat',s:i}));if($('bo'+i))on('bo'+i,()=>netSend({t:'bot',s:i,on:true}));if($('bx'+i))on('bx'+i,()=>netSend({t:'bot',s:i,on:false}))});
+  on('oLeave',onBackKey);
   if($('oRdy'))on('oRdy',()=>{const m=R.seats[ON.me];netSend({t:'ready',on:!(m&&m.ready)})});const fl=w=>()=>{ON.cfg.fill=w;store('ludo-oncfg',ON.cfg);netSend({t:'fill',fill:w})};if($('fiB'))on('fiB',fl('bots'));if($('fiP'))on('fiP',fl('people'));
   EMO.forEach((e,i)=>on('em'+i,()=>netSend({t:'emoji',k:i})));if($('oGo'))on('oGo',()=>netSend({t:'start'}));if($('oOpt'))on('oOpt',()=>{const O=ON.room.opt;Object.assign(ON.cfg,{mode:ON.room.mode,quick:O.quick,free:O.free,sup:O.sup,xmas:O.xmas,fast:O.fast});ON.edit=true;ON.view='create';menu();$('oMake').focus()})}
  const t=f&&$(f);if(t)t.focus({preventScroll:true});else{const q=k=>$('scr').querySelector(k),a=v==='home'?q('#oNew'):v==='list'?q('.row:not(:disabled)')||q('#oNew'):v==='room'?q('#oGo:not(:disabled)')||q('#oRdy')||q('[id^=st]')||q('#em0'):v==='create'?q('#oMake'):q('button');if(a)a.focus({preventScroll:true})}}
 const nickFirst=f=>{if(nick.length<2)return askNick(false);f()};
 function onBackKey(){const v=ON.view;
- if(v==='room')return open('exit',`<h2>Sair da sala?</h2><button class="btn main" id="x1">Ficar</button><button class="btn" id="x2">Sair da sala</button>`,()=>{close();menu()}),on('x1',()=>{close();menu()}),on('x2',leaveRoom);
+ if(v==='room')return open('exit',`<h2>Sair da sala?</h2><p>${ON.room&&ON.room.host===ON.me&&ON.room.seats.filter(x=>x.k==='h').length<2?'A sala fecha e some da lista.':'Você sai da sala e a sua cor fica livre.'}</p><button class="btn main" id="x1">Ficar</button><button class="btn" id="x2">Sair da sala</button>`,()=>{close();menu()}),on('x1',()=>{close();menu()}),on('x2',leaveRoom);
  if(v==='create'&&ON.edit){ON.edit=false;ON.view='room';if(ON.room)theme(ON.room.opt.xmas);return menu()}
  if(v==='create'||v==='list'){ON.view='home';theme(false);return menu()}
  ON.view='home';clearTimeout(ON.wt);go(1)}
+
+/* fechou a página ou o app na sala de espera: sai da sala na hora, para ela não ficar na lista com o seu nome */
+addEventListener('pagehide',()=>{if(ON.room&&!G)netSend({t:'leave'})});
 
 document.body.classList.add('nav');applyView();go(1);requestAnimationFrame(frame);if(LEAN){setTimeout(()=>{if(!FLAME)FLAME=makeFlame()},900);setTimeout(()=>{if(!ICE)ICE=makeIce()},1500)}
 const hot=window.claude&&window.claude.hot;if(hot&&hot.snapshot)hot.snapshot(()=>G&&saved?saved:{});if(hot&&hot.ready)hot.ready(d=>{if(d&&d.g&&!G)begin(d.g,d.el,d.win)});
