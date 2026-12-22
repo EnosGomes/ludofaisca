@@ -50,18 +50,22 @@ button svg{width:46%;height:46%;fill:currentColor}
 <div id="msg"></div>
 <script>
 {
-const $=i=>document.getElementById(i),k=new URLSearchParams(location.search).get('k')||'';
+const $=i=>document.getElementById(i),Q=new URLSearchParams(location.search),k=Q.get('k')||'',h=Q.get('h')||'',hs=+Q.get('s');
+/* h: o jogo está em outro lugar (site, TV LG, app) e o servidor da internet repassa os botões; k: TV Android no mesmo Wi-Fi */
 /* código deste celular: se a página recarregar, ele volta para o mesmo jogador */
 let t='';try{t=localStorage.getItem('ludo-tk')||'';if(!t){t=Math.random().toString(36).slice(2,12);localStorage.setItem('ludo-tk',t)}}catch(e){t=Math.random().toString(36).slice(2,12)}
-let ws=null,tries=0,beat=0,turn=0;const held=new Set();
+let ws=null,tries=0,beat=0,turn=0,gone=0;const held=new Set();
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 const say=(a,b)=>{$('who').textContent=a;$('sub').textContent=b||''};
 function msg(text){const m=$('msg');m.textContent=text;m.classList.toggle('show',!!text)}
-function send(x){if(ws&&ws.readyState===1)ws.send(x)}
-function connect(){ws=new WebSocket('ws://'+location.host+'/ws?k='+encodeURIComponent(k)+'&t='+t);
- ws.onopen=()=>{tries=0;msg('');document.body.classList.add('on');say('Conectado!','Aperte A para entrar no jogo');clearInterval(beat);beat=setInterval(()=>send('p'),4000)};
+function send(x){if(ws&&ws.readyState===1)ws.send(h?JSON.stringify(x==='p'?{t:'p'}:{t:'b',x}):x)}
+function connect(){ws=h?new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/'):new WebSocket('ws://'+location.host+'/ws?k='+encodeURIComponent(k)+'&t='+t);
+ ws.onopen=()=>{tries=0;msg('');if(h)ws.send(JSON.stringify({t:'phone',h,s:hs}));document.body.classList.add('on');say('Conectado!','Aperte A para entrar no jogo');clearInterval(beat);beat=setInterval(()=>send('p'),4000)};
  ws.onmessage=e=>{const d=e.data;
   if(d==='cheio'){msg('Já tem 4 celulares conectados na TV.');return}
+  if(d==='semjogo'){gone=1;msg('Este QR Code não vale mais. Leia de novo o código que aparece na tela do jogo.');return}
+  if(d==='trocado'){gone=1;msg('Outro celular entrou no lugar deste jogador.');return}
+  if(d==='espera'){say('Esperando o jogo…','Deixe o jogo aberto na TV ou no computador');return}
   if(d[0]==='v'){buzz(Math.min(600,+d.slice(1)||100));return}
   if(d.slice(0,2)==='ok')return;
   try{const o=JSON.parse(d);
@@ -69,14 +73,14 @@ function connect(){ws=new WebSocket('ws://'+location.host+'/ws?k='+encodeURIComp
     say(o.n,o.t?'É a sua vez!':'Você joga com esta cor');if(o.t&&!turn)buzz([120,80,120]);turn=o.t;document.body.classList.toggle('turn',!!o.t)}
    else{document.documentElement.style.setProperty('--c','#3d5a60');document.body.classList.remove('turn');turn=0;
     say('Conectado!',o.w===1?'Aperte A para entrar no jogo':o.w===2?'Partida em andamento: use para navegar':'Use para navegar no menu da TV')}}catch(err){}};
- ws.onclose=()=>{clearInterval(beat);document.body.classList.remove('on','turn');for(const b of held)up(b,true);
-  say('Reconectando…','Deixe a tela do celular ligada');if(++tries>3)msg('Sem conexão com a TV. Confira se o celular está no mesmo Wi-Fi e se o jogo está aberto.');setTimeout(connect,Math.min(5000,800*tries))}}
+ ws.onclose=()=>{clearInterval(beat);if(gone){document.body.classList.remove('on','turn');say('Desconectado','');return}document.body.classList.remove('on','turn');for(const b of held)up(b,true);
+  say('Reconectando…','Deixe a tela do celular ligada');if(++tries>3)msg(h?'Sem conexão. Confira a internet do celular.':'Sem conexão com a TV. Confira se o celular está no mesmo Wi-Fi e se o jogo está aberto.');setTimeout(connect,Math.min(5000,800*tries))}}
 function down(b,e){if(e){e.preventDefault();try{e.target.setPointerCapture(e.pointerId)}catch(x){}}if(held.has(b))return;held.add(b);$('b'+b).classList.add('down');buzz(12);send('d'+b)}
 function up(b,silent){if(!held.has(b))return;held.delete(b);$('b'+b).classList.remove('down');if(!silent)send('u'+b);else send('u'+b)}
 for(const b of[0,9,12,13,14,15]){const e=$('b'+b);e.addEventListener('pointerdown',ev=>down(b,ev));for(const x of['pointerup','pointercancel','lostpointercapture'])e.addEventListener(x,()=>up(b));e.addEventListener('contextmenu',ev=>ev.preventDefault())}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const b of[...held])up(b)});
 $('full').onclick=()=>{const d=document,e=d.documentElement;const p=d.fullscreenElement?d.exitFullscreen():e.requestFullscreen?e.requestFullscreen():null;if(p&&p.then)p.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(x){}}).catch(()=>{})};
-if(!k)msg('Leia o QR Code que aparece na TV.');else connect();
+if(!k&&!h)msg('Leia o QR Code que aparece na tela do jogo.');else connect();
 }
 </script>
 </body>

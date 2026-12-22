@@ -198,6 +198,23 @@ class Dev {
     ok(!/[<>"]/.test(Nm.room.seats[0].name), 'apelido sem HTML: ' + Nm.room.seats[0].name);
     A2.ws.close(); Nm.ws.close();
   }
+  /* 6. celular como controle: o servidor repassa os botões */
+  {
+    const raw = () => new Promise(res => { const w = new WebSocket(URL); w.got = []; w.on('message', b => w.got.push(b.toString())); w.on('open', () => res(w)); });
+    const host = await raw(); host.send(JSON.stringify({ t: 'hub' })); await sleep(100);
+    const hub = JSON.parse(host.got[0]); ok(hub.t === 'hub' && /^[A-Z2-9]{6}$/.test(hub.code), 'o jogo recebe um código para os celulares: ' + hub.code);
+    const ph = await raw(); ph.send(JSON.stringify({ t: 'phone', h: hub.code, s: 2 })); await sleep(100);
+    ok(ph.got[0] === 'ok' && host.got.some(x => x.includes('"pon"') && x.includes('"s":2')), 'celular do Amarelo conecta e o jogo fica sabendo');
+    ph.send(JSON.stringify({ t: 'b', x: 'd0' })); await sleep(50);
+    ok(host.got.some(x => x === JSON.stringify({ t: 'pb', s: 2, x: 'd0' })), 'botão A do celular chega no jogo');
+    host.send(JSON.stringify({ t: 'pt', s: 2, x: 'v120' })); await sleep(50);
+    ok(ph.got.includes('v120'), 'vibração do jogo chega no celular');
+    const bad = await raw(); bad.send(JSON.stringify({ t: 'phone', h: 'ZZZZZZ', s: 0 })); await sleep(50);
+    ok(bad.got[0] === 'semjogo', 'código errado avisa o celular');
+    ph.close(); await sleep(100);
+    ok(host.got.some(x => x.includes('"poff"')), 'celular desligou: o jogo fica sabendo');
+    host.close(); bad.close();
+  }
   console.log(fails ? `\n${fails} FALHAS` : '\nTudo certo');
   process.exit(fails ? 1 : 0);
 })();

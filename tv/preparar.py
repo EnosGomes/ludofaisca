@@ -8,6 +8,8 @@ aviso="""<script>if((/Chrome\\/(\\d+)/.exec(navigator.userAgent)||[0,99])[1]<79)
 r('<script id="engine">',aviso+'\n<script>\n'+open(os.path.join(here,'ponte.js'),encoding='utf-8').read()+'</script>\n<script id="engine">')
 # tela cheia não faz sentido no app
 r('[hidden]{display:none!important}','[hidden]{display:none!important}\n.app #bFull,.app #oFull{display:none}')
-qr=open(os.path.join(here,'qrcode.js'),encoding='utf-8').read()
-r('<script id="engine">','<script>\n'+qr+'\n</script>\n<script id="engine">')
+# o leitor de QR Code já vem dentro do jogo; só acrescenta se faltar
+if 'var qrcode' not in s:
+    qr=open(os.path.join(here,'qrcode.js'),encoding='utf-8').read()
+    r('<script id="engine">','<script>\n'+qr+'\n</script>\n<script id="engine">')
 os.makedirs(os.path.join(here,'assets'),exist_ok=True); open(os.path.join(here,'assets/index.html'),'w',encoding='utf-8').write(s); print('assets/index.html pronto')

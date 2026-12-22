@@ -228,8 +228,48 @@ function act(d, m) {
   if (apply(r, f)) pump(r);
 }
 
+/* ---------- celular como controle (modo local): o servidor só repassa os botões ----------
+   O jogo abre um "ponto" (hub) com código; cada celular entra com o código e a cor do jogador. */
+const hubs = new Map(); /* código → { code, key, ws, phones: [ws x4], gone } */
+function hubMsg(ws, ctx, m) {
+  if (m.t === 'hub') {
+    let h = typeof m.code === 'string' && hubs.get(m.code);
+    if (!h || h.key !== m.key) {
+      if (hubs.size >= 300) return send(ws, { t: 'error', code: 'many', msg: 'Muitos jogos usando celular agora. Tente daqui a pouco' }), true;
+      let code; do { code = ''; for (let i = 0; i < 6; i++) code += ABC[crypto.randomInt(ABC.length)]; } while (hubs.has(code));
+      h = { code, key: crypto.randomBytes(9).toString('hex'), ws: null, phones: [null, null, null, null], gone: 0 }; hubs.set(code, h);
+    }
+    if (h.ws && h.ws !== ws) try { h.ws.close(4001, 'outro'); } catch (e) {}
+    h.ws = ws; h.gone = 0; ctx.hub = h;
+    send(ws, { t: 'hub', code: h.code, key: h.key, on: h.phones.map(Boolean) });
+    h.phones.forEach(p => p && p.readyState === 1 && p.send('ok'));
+    return true;
+  }
+  if (m.t === 'pt' && ctx.hub) { const p = ctx.hub.phones[m.s]; if (p && p.readyState === 1 && typeof m.x === 'string' && m.x.length < 300) p.send(m.x); return true; }
+  if (m.t === 'phone') {
+    const h = typeof m.h === 'string' && hubs.get(m.h.toUpperCase()), s = m.s;
+    if (!h || !Number.isInteger(s) || s < 0 || s > 3) { ws.send('semjogo'); return true; }
+    const old = h.phones[s]; if (old && old !== ws) { try { old.send('trocado'); old.close(4002, 'outro celular'); } catch (e) {} }
+    h.phones[s] = ws; ctx.phone = { h, s };
+    ws.send(h.ws ? 'ok' : 'espera');
+    send(h.ws, { t: 'pon', s });
+    return true;
+  }
+  if (ctx.phone) {
+    const { h, s } = ctx.phone;
+    if (m.t === 'b' && typeof m.x === 'string' && /^[du]\d{1,2}$/.test(m.x) && h.phones[s] === ws) send(h.ws, { t: 'pb', s, x: m.x });
+    return true; /* 'p' é só para manter a conexão viva */
+  }
+  return false;
+}
+function hubClose(ws, ctx) {
+  if (ctx.phone) { const { h, s } = ctx.phone; if (h.phones[s] === ws) { h.phones[s] = null; send(h.ws, { t: 'poff', s }); } }
+  if (ctx.hub && ctx.hub.ws === ws) { ctx.hub.ws = null; ctx.hub.gone = now(); ctx.hub.phones.forEach(p => p && p.readyState === 1 && p.send('espera')); }
+}
+
 /* ---------- conexão ---------- */
 function handle(ws, d0, m) {
+  if (hubMsg(ws, d0, m)) return;
   let d = d0.dev;
   if (m.t === 'hello') {
     const id = typeof m.id === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(m.id) ? m.id : null;
@@ -360,6 +400,7 @@ const GAME = ['../index.html', 'public/index.html'].map(f => path.join(__dirname
 const server = http.createServer((req, res) => {
   const u = req.url.split('?')[0];
   if (u === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); return res.end('ok ' + rooms.size); }
+  if (u === '/controle' || u === '/controle.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return fs.createReadStream(path.join(__dirname, 'controle.html')).pipe(res); }
   if ((u === '/' || u === '/index.html') && GAME) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return fs.createReadStream(GAME).pipe(res); }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Servidor do Ludo Faísca');
 });
@@ -381,15 +422,17 @@ wss.on('connection', ws => {
     if (!m || typeof m.t !== 'string') return;
     try { handle(ws, ctx, m); } catch (e) { console.error(e); }
   });
-  ws.on('close', () => { const d = ctx.dev; if (d && d.ws === ws) { d.ws = null; drop(d); } });
+  ws.on('close', () => { hubClose(ws, ctx); const d = ctx.dev; if (d && d.ws === ws) { d.ws = null; drop(d); } });
   ws.on('error', () => {});
 });
 /* a cada 5 segundos: pings das salas, e derruba conexões mortas */
 setInterval(() => {
   for (const r of rooms.values()) broadcast(r, { t: 'pings', p: r.seats.map(s => s && s.kind === 'human' ? { ms: Math.round((devices.get(s.id) || {}).rtt || 0), off: !!s.off } : null) });
   for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; try { ws.ping(); } catch (e) {} }
+  /* pontos de celular sem o jogo aberto há 30 minutos somem */
+  for (const [c, h] of hubs) if (!h.ws && h.gone && now() - h.gone > 1800000 * K) { h.phones.forEach(p => { try { p && p.send('semjogo'); p && p.close(); } catch (e) {} }); hubs.delete(c); }
   /* esquece aparelhos que saíram há mais de 1 hora */
   for (const [id, d] of devices) if (!d.ws && !d.room && (!d.until || d.until < now())) { d.gone = d.gone || now(); if (now() - d.gone > 3600000) devices.delete(id); } else d.gone = 0;
 }, T.ping).unref();
 if (require.main === module) server.listen(PORT, () => console.log('Ludo Faísca online na porta ' + PORT));
-module.exports = { server, rooms, devices };
+module.exports = { server, rooms, devices, hubs };

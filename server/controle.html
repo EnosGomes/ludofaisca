@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Controle do Ludo Faísca</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#002a33">
+<style>
+:root{--c:#3d5a60;--t:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;margin:0;background:#002a33;color:#fff;font:800 16px/1.2 "Trebuchet MS",Arial,sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none}
+body{display:grid;grid-template-rows:auto minmax(0,1fr);padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:10px;background:var(--c);color:var(--t);border-radius:16px;padding:8px 14px;min-height:52px;transition:background .3s}
+header b{font-size:20px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header small{display:block;font-size:13px;font-weight:700;opacity:.9}
+#dot{width:14px;height:14px;border-radius:50%;background:#ffb400;flex:none;box-shadow:0 0 0 3px #0004}
+.on #dot{background:#45d873}
+#full{flex:none;background:#0003;color:inherit;border:0;border-radius:10px;font:inherit;font-size:13px;padding:8px 10px}
+main{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;min-height:0}
+.pad{position:relative;width:min(44vw,64vh,330px);aspect-ratio:1;justify-self:center}
+.pad button{position:absolute;width:36%;height:36%;border-radius:18px}
+#b12{left:32%;top:0}#b13{left:32%;bottom:0}#b14{left:0;top:32%}#b15{right:0;top:32%}
+.pad i{position:absolute;left:32%;top:32%;width:36%;height:36%;background:#0a4652;border-radius:8px}
+button{border:0;background:#0a5a68;color:#fff;font:inherit;box-shadow:0 6px 0 #00151a;touch-action:none;display:grid;place-items:center}
+button.down{transform:translateY(5px);box-shadow:0 1px 0 #00151a;filter:brightness(1.25)}
+button svg{width:46%;height:46%;fill:currentColor}
+#b0{width:min(32vw,50vh,250px);aspect-ratio:1;border-radius:50%;background:#07853a;box-shadow:0 8px 0 #03401b;font-size:min(13vw,13vh,84px);justify-self:center}
+#b0.down{box-shadow:0 2px 0 #03401b}
+#b9{width:auto;padding:14px 18px;border-radius:30px;font-size:16px;letter-spacing:.02em;align-self:end;margin-bottom:6vh}
+#msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;color:#002a33;border-radius:18px;padding:18px 22px;font-size:20px;text-align:center;width:min(90vw,420px);display:none;z-index:2}
+#msg.show{display:block}
+.turn header{animation:pulse .6s ease-in-out infinite alternate}
+@keyframes pulse{to{filter:brightness(1.35);transform:scale(1.015)}}
+@media (orientation:portrait){main{grid-template-columns:1fr;grid-template-rows:1fr auto 1fr;justify-items:center}#b9{align-self:center;margin:0}.pad{width:min(66vw,36vh)}#b0{width:min(44vw,26vh)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><span id="dot"></span><span style="flex:1;min-width:0"><b id="who">Conectando…</b><small id="sub">Ligando ao Ludo Faísca da TV</small></span><button id="full">Tela cheia</button></header>
+<main>
+ <div class="pad"><i></i>
+  <button id="b12" aria-label="Cima"><svg viewBox="0 0 24 24"><path d="M12 5l9 11H3z"/></svg></button>
+  <button id="b13" aria-label="Baixo"><svg viewBox="0 0 24 24"><path d="M12 19L3 8h18z"/></svg></button>
+  <button id="b14" aria-label="Esquerda"><svg viewBox="0 0 24 24"><path d="M5 12l11-9v18z"/></svg></button>
+  <button id="b15" aria-label="Direita"><svg viewBox="0 0 24 24"><path d="M19 12L8 21V3z"/></svg></button>
+ </div>
+ <button id="b9">START</button>
+ <button id="b0" aria-label="A">A</button>
+</main>
+<div id="msg"></div>
+<script>
+{
+const $=i=>document.getElementById(i),Q=new URLSearchParams(location.search),k=Q.get('k')||'',h=Q.get('h')||'',hs=+Q.get('s');
+/* h: o jogo está em outro lugar (site, TV LG, app) e o servidor da internet repassa os botões; k: TV Android no mesmo Wi-Fi */
+/* código deste celular: se a página recarregar, ele volta para o mesmo jogador */
+let t='';try{t=localStorage.getItem('ludo-tk')||'';if(!t){t=Math.random().toString(36).slice(2,12);localStorage.setItem('ludo-tk',t)}}catch(e){t=Math.random().toString(36).slice(2,12)}
+let ws=null,tries=0,beat=0,turn=0,gone=0;const held=new Set();
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+const say=(a,b)=>{$('who').textContent=a;$('sub').textContent=b||''};
+function msg(text){const m=$('msg');m.textContent=text;m.classList.toggle('show',!!text)}
+function send(x){if(ws&&ws.readyState===1)ws.send(h?JSON.stringify(x==='p'?{t:'p'}:{t:'b',x}):x)}
+function connect(){ws=h?new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/'):new WebSocket('ws://'+location.host+'/ws?k='+encodeURIComponent(k)+'&t='+t);
+ ws.onopen=()=>{tries=0;msg('');if(h)ws.send(JSON.stringify({t:'phone',h,s:hs}));document.body.classList.add('on');say('Conectado!','Aperte A para entrar no jogo');clearInterval(beat);beat=setInterval(()=>send('p'),4000)};
+ ws.onmessage=e=>{const d=e.data;
+  if(d==='cheio'){msg('Já tem 4 celulares conectados na TV.');return}
+  if(d==='semjogo'){gone=1;msg('Este QR Code não vale mais. Leia de novo o código que aparece na tela do jogo.');return}
+  if(d==='trocado'){gone=1;msg('Outro celular entrou no lugar deste jogador.');return}
+  if(d==='espera'){say('Esperando o jogo…','Deixe o jogo aberto na TV ou no computador');return}
+  if(d[0]==='v'){buzz(Math.min(600,+d.slice(1)||100));return}
+  if(d.slice(0,2)==='ok')return;
+  try{const o=JSON.parse(d);
+   if(o.c){document.documentElement.style.setProperty('--c',o.c);document.documentElement.style.setProperty('--t',o.c==='#ffb400'?'#2e1a00':'#fff');
+    say(o.n,o.t?'É a sua vez!':'Você joga com esta cor');if(o.t&&!turn)buzz([120,80,120]);turn=o.t;document.body.classList.toggle('turn',!!o.t)}
+   else{document.documentElement.style.setProperty('--c','#3d5a60');document.body.classList.remove('turn');turn=0;
+    say('Conectado!',o.w===1?'Aperte A para entrar no jogo':o.w===2?'Partida em andamento: use para navegar':'Use para navegar no menu da TV')}}catch(err){}};
+ ws.onclose=()=>{clearInterval(beat);if(gone){document.body.classList.remove('on','turn');say('Desconectado','');return}document.body.classList.remove('on','turn');for(const b of held)up(b,true);
+  say('Reconectando…','Deixe a tela do celular ligada');if(++tries>3)msg(h?'Sem conexão. Confira a internet do celular.':'Sem conexão com a TV. Confira se o celular está no mesmo Wi-Fi e se o jogo está aberto.');setTimeout(connect,Math.min(5000,800*tries))}}
+function down(b,e){if(e){e.preventDefault();try{e.target.setPointerCapture(e.pointerId)}catch(x){}}if(held.has(b))return;held.add(b);$('b'+b).classList.add('down');buzz(12);send('d'+b)}
+function up(b,silent){if(!held.has(b))return;held.delete(b);$('b'+b).classList.remove('down');if(!silent)send('u'+b);else send('u'+b)}
+for(const b of[0,9,12,13,14,15]){const e=$('b'+b);e.addEventListener('pointerdown',ev=>down(b,ev));for(const x of['pointerup','pointercancel','lostpointercapture'])e.addEventListener(x,()=>up(b));e.addEventListener('contextmenu',ev=>ev.preventDefault())}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const b of[...held])up(b)});
+$('full').onclick=()=>{const d=document,e=d.documentElement;const p=d.fullscreenElement?d.exitFullscreen():e.requestFullscreen?e.requestFullscreen():null;if(p&&p.then)p.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(x){}}).catch(()=>{})};
+if(!k&&!h)msg('Leia o QR Code que aparece na tela do jogo.');else connect();
+}
+</script>
+</body>
+</html>
