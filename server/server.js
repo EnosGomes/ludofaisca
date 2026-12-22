@@ -59,9 +59,9 @@ function worstPing(r) {
 function roomView(r, id) {
   const me = seatOf(r, id), host = seatOf(r, r.host);
   return {
-    t: 'room', code: r.code, mode: r.mode, opt: r.opt, lock: !!r.hash, state: r.state, me, host,
+    t: 'room', code: r.code, mode: r.mode, opt: r.opt, fill: r.fill, lock: !!r.hash, state: r.state, me, host,
     seats: r.seats.map(s => !s ? { k: 'f' } : s.kind === 'bot' ? { k: 'b', name: r.G && r.G.players[r.seats.indexOf(s)] ? r.G.players[r.seats.indexOf(s)].name : 'Bot' }
-      : { k: 'h', name: s.name, off: !!s.off, ping: devices.get(s.id) ? Math.round(devices.get(s.id).rtt || 0) : 0 })
+      : { k: 'h', name: s.name, off: !!s.off, ready: !!s.ready || s.id === r.host, ping: devices.get(s.id) ? Math.round(devices.get(s.id).rtt || 0) : 0 })
   };
 }
 function each(r, f) { for (const s of people(r)) { const d = devices.get(s.id); if (d && d.ws) f(d); } }
@@ -126,7 +126,7 @@ function join(d, r, quiet) {
     } else s = r.seats.findIndex((x, i) => x && x.kind === 'bot' && r.G && r.G.players[i]);
     if (s < 0) return send(d.ws, { t: 'error', code: 'full', msg: 'Essa sala está cheia' });
     if (d.room && d.room !== r.code) leave(d);
-    r.seats[s] = { kind: 'human', id: d.id, name: d.name, at: now(), off: null };
+    r.seats[s] = { kind: 'human', id: d.id, name: d.name, at: now(), off: null, ready: false };
     if (r.G && r.G.players[s]) { r.G.players[s].type = 'human'; r.G.players[s].name = d.name; }
   }
   const seat = r.seats[s]; seat.off = null; if (seat.backT) { clearTimeout(seat.backT); seat.backT = null; }
@@ -191,7 +191,17 @@ function pump(r) {
   });
 }
 
+/* quem falta ficar pronto (o dono não precisa) e se dá para começar */
+const waiting = r => people(r).filter(s => s.id !== r.host && !s.ready);
+function startProblem(r) {
+  const w = waiting(r);
+  if (w.length) return w.length === 1 ? `Esperando ${w[0].name} ficar pronto` : `Esperando ${w.length} pessoas ficarem prontas`;
+  if (r.fill === 'people' && people(r).length < 2) return 'No modo só pessoas, precisa de pelo menos 2 pessoas na sala';
+  if (r.fill !== 'people' && r.seats.filter(Boolean).length < 2 && people(r).length < 1) return 'Precisa de pelo menos 2 cores ocupadas';
+  return '';
+}
 function start(r) {
+  if (r.fill !== 'people') r.seats = r.seats.map(s => s || { kind: 'bot' });
   const seats = r.seats.map((s, i) => !s ? null : { type: s.kind, name: s.kind === 'bot' ? NAME[i] : s.name, pad: null });
   r.G = E.create(r.mode, seats, r.opt.quick, { sup: r.opt.sup, free: r.opt.free, xmas: r.opt.xmas });
   r.state = 'play'; r.n = 0; r.turnId = 0; r.graced = -1; r.wait = null; r.startAt = now();
@@ -254,7 +264,7 @@ function handle(ws, d0, m) {
       const code = makeCode(); if (!code) return send(ws, { t: 'error', code: 'many', msg: 'Tente de novo' });
       if (d.room) leave(d);
       const salt = pass ? crypto.randomBytes(8).toString('hex') : '';
-      const nr = { code, mode, opt: readOpt(m), salt, hash: pass ? hash(pass, salt) : '', host: d.id, seats: [null, null, null, null], state: 'wait', G: null, n: 0, turnId: 0, graced: -1, wait: null, timer: null };
+      const nr = { code, mode, opt: readOpt(m), fill: m.fill === 'people' ? 'people' : 'bots', salt, hash: pass ? hash(pass, salt) : '', host: d.id, seats: [null, null, null, null], state: 'wait', G: null, n: 0, turnId: 0, graced: -1, wait: null, timer: null };
       rooms.set(code, nr);
       join(d, nr);
       break;
@@ -293,16 +303,29 @@ function handle(ws, d0, m) {
     }
     case 'opts': {
       if (!r || !isHost || r.state !== 'wait') return;
-      r.mode = m.mode === 'classic' ? 'classic' : 'power'; r.opt = readOpt(m); tellRoom(r); break;
+      r.mode = m.mode === 'classic' ? 'classic' : 'power'; r.opt = readOpt(m);
+      for (const s of people(r)) s.ready = false; /* regras mudaram: cada um confirma de novo */
+      tellRoom(r); break;
     }
     case 'start': {
       if (!r || !isHost || r.state !== 'wait') return;
-      if (r.seats.filter(Boolean).length < 2) return send(ws, { t: 'error', code: 'few', msg: 'Precisa de pelo menos 2 cores ocupadas. Chame alguém ou ponha um bot' });
+      const why = startProblem(r);
+      if (why) return send(ws, { t: 'error', code: 'few', msg: why });
       start(r); break;
+    }
+    case 'ready': {
+      if (!r || r.state !== 'wait') return;
+      const s = seatOf(r, d.id); if (s < 0) return;
+      r.seats[s].ready = !!m.on; tellRoom(r); break;
+    }
+    case 'fill': {
+      if (!r || !isHost || r.state !== 'wait') return;
+      r.fill = m.fill === 'people' ? 'people' : 'bots'; tellRoom(r); break;
     }
     case 'again': {
       if (!r || !isHost || r.state !== 'end') return;
       clearTimeout(r.timer); r.timer = null; r.G = null; r.state = 'wait'; r.wait = null; r.startAt = 0;
+      r.seats = r.seats.map(s => s && s.kind === 'human' ? Object.assign(s, { ready: false }) : null);
       tellRoom(r); break;
     }
     case 'resync': if (r && r.G) send(ws, { t: 'sync', g: r.G, n: r.n, el: elapsed(r) }); break;

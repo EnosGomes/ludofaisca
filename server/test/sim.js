@@ -54,6 +54,10 @@ class Dev {
     ok(/^[A-HJ-NP-Z2-9]{5}$/.test(code), 'código da sala ' + code + ' sem O, 0, I, 1');
     for (const X of [B, C, D]) X.send({ t: 'join', code });
     await A.until(() => A.room.seats.filter(s => s.k === 'h').length === 4);
+    A.send({ t: 'start' }); await A.until(() => A.errs.length);
+    ok(A.errs[0].code === 'few' && !A.G, 'não começa enquanto alguém não está pronto: ' + A.errs[0].msg);
+    for (const X of [B, C, D]) X.send({ t: 'ready', on: true });
+    await A.until(() => A.room.seats.every(s => s.ready));
     A.send({ t: 'start' });
     const done = await A.until(() => [A, B, C, D].every(X => X.G && X.G.phase === 'over'), 120000);
     if (!done) { const r = rooms.get(code); console.log('travou', r.G.phase, r.G.turn, r.wait, !!r.timer, [A, B, C, D].map(X => X.errs.map(e => e.code).join() + ' ' + (X.G && X.G.phase))); }
@@ -62,6 +66,7 @@ class Dev {
     ok(A.room.state === 'end', 'sala marcada como fim');
     A.send({ t: 'again' });
     await A.until(() => [A, B, C, D].every(X => X.room.state === 'wait'));
+    ok(!B.room.seats[1].ready, 'jogar de novo: todo mundo confirma pronto de novo');
     ok(B.room.state === 'wait', 'Jogar de novo volta todos para a sala de espera');
     for (const X of [A, B, C, D]) X.ws.close();
     await sleep(50);
@@ -72,11 +77,12 @@ class Dev {
     const A = await new Dev('Solo').open();
     A.send({ t: 'create', mode: 'power', opt: { quick: true } });
     await A.until(() => A.room);
+    A.send({ t: 'fill', fill: 'people' }); await A.until(() => A.room.fill === 'people');
     A.send({ t: 'start' }); await A.until(() => A.errs.length);
-    ok(A.errs[0].code === 'few', 'não começa com só uma cor ocupada');
-    for (const s of [1, 2, 3]) A.send({ t: 'bot', s, on: true });
-    await A.until(() => A.room.seats.filter(s => s.k === 'b').length === 3);
-    A.send({ t: 'start' });
+    ok(A.errs[0].code === 'few' && !A.G, 'só pessoas: não começa sozinho');
+    A.send({ t: 'fill', fill: 'bots' }); await A.until(() => A.room.fill === 'bots');
+    A.send({ t: 'start' }); await A.until(() => A.G);
+    ok(A.G.players.filter(p => p && p.type === 'bot').length === 3, 'completar com bots: as 3 cores vazias viram bots');
     ok(await A.until(() => A.G && A.G.phase === 'over', 120000), 'partida com 1 pessoa e 3 bots terminou');
     A.ws.close(); await sleep(50);
   }
@@ -117,6 +123,7 @@ class Dev {
     A.send({ t: 'create', mode: 'power', opt: { quick: true } }); await A.until(() => A.room);
     const code = A.room.code;
     B.send({ t: 'join', code }); await A.until(() => A.room.seats[1].k === 'h');
+    B.send({ t: 'ready', on: true }); await A.until(() => A.room.seats[1].ready);
     A.send({ t: 'start' }); await A.until(() => A.G);
     await A.until(() => A.n > 6);
     B.ws.close(); await A.until(() => A.room.seats[1].off);
@@ -138,8 +145,34 @@ class Dev {
     C.send({ t: 'join', code }); await C.until(() => C.last('sync'));
     ok(C.room.me === 0 && C.G.players[0].type === 'human' && C.G.players[0].name === 'Novo', 'entrar em andamento assume o lugar do bot, com peões e placar');
     B2.ws.close(); C.ws.close(); A.ws.close();
-    await sleep(T(120000) + 200);
-    ok(!rooms.has(code), 'sala sem ninguém conectado fecha depois do tempo');
+    await sleep(100);
+    const r0 = rooms.get(code), n2 = r0 && r0.n;
+    await sleep(T(50000));
+    ok(rooms.has(code) && rooms.get(code).n === n2, 'sem ninguém conectado, os bots não jogam sozinhos e a sala espera');
+    await sleep(T(10000) + 300);
+    ok(!rooms.has(code), 'sala sem ninguém conectado fecha depois de 1 minuto');
+    const P = await new Dev('Volta').open(), Q = await new Dev('Sai').open();
+    P.send({ t: 'create', mode: 'power', opt: {} }); await P.until(() => P.room);
+    const c2 = P.room.code; Q.send({ t: 'join', code: c2 }); await P.until(() => P.room.seats[1].k === 'h');
+    Q.send({ t: 'ready', on: true }); await P.until(() => P.room.seats[1].ready); P.send({ t: 'start' }); await P.until(() => P.G);
+    P.ws.close(); await sleep(100); Q.ws.close(); await sleep(T(40000));
+    const P2 = await new Dev('Volta', P.id).open(); await P2.until(() => P2.last('sync'));
+    ok(rooms.has(c2) && P2.room.me === 0, 'quem volta antes de 1 minuto retoma a partida');
+    const n3 = rooms.get(c2).n; await sleep(1000);
+    ok(rooms.get(c2).n > n3, 'com alguém de volta, a partida continua');
+    P2.send({ t: 'leave' }); await sleep(100);
+    ok(rooms.has(c2), 'uma pessoa ainda pode voltar: a sala espera');
+    await sleep(T(60000) + 300);
+    ok(!rooms.has(c2), 'ninguém voltou em 1 minuto: a sala fecha');
+    const X = await new Dev('Xis').open(), Y = await new Dev('Ypsilon').open();
+    X.send({ t: 'create', mode: 'classic', opt: {} }); await X.until(() => X.room);
+    const c3 = X.room.code; Y.send({ t: 'join', code: c3 }); await X.until(() => X.room.seats[1].k === 'h');
+    Y.send({ t: 'ready', on: true }); await X.until(() => X.room.seats[1].ready);
+    X.send({ t: 'fill', fill: 'people' }); await X.until(() => X.room.fill === 'people');
+    X.send({ t: 'start' }); await X.until(() => X.G);
+    ok(X.G.players.filter(Boolean).length === 2, 'só pessoas: a partida tem só as 2 pessoas, sem bots'); await X.until(() => X.G);
+    X.send({ t: 'leave' }); Y.send({ t: 'leave' }); await sleep(100);
+    ok(!rooms.has(c3), 'todo mundo saiu da sala: fecha na hora, sem bots jogando');
   }
 
   /* 5. troca de aba, limites */

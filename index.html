@@ -230,11 +230,15 @@ body{background:repeating-conic-gradient(from 0deg at 50% 50%,#004551 0 11.25deg
 #netbar{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:12;background:#ffd01f;color:#12343a;font-weight:800;padding:.45rem 1.4rem;border-radius:0 0 1rem 1rem;box-shadow:0 .2rem 0 #0006}
 .net{position:absolute;top:.45rem;right:.6rem;font:800 calc(var(--u)*7)/1 Nunito,sans-serif;background:#0006;border-radius:1rem;padding:.3em .6em;display:flex;align-items:center;gap:.35em;white-space:nowrap}
 .net.me{background:#fff;color:#12343a}.net.me .pg.g{color:#07853a}.net.me .pg.y{color:#a86e08}.net.me .pg.r{color:#c4150c}.net.off{background:#b00a20;color:#fff}
-@media(orientation:portrait){.net{top:calc(.5rem + var(--u)*36);bottom:auto;right:auto;left:.35rem;font-size:calc(var(--u)*8.5);padding:.2em .5em;box-shadow:0 0 0 .12rem #002a33}.net .pg{display:none}.net.me .pg,.net.off{display:flex}}
+@media(orientation:portrait){.net{top:calc(.5rem + var(--u)*36);bottom:auto;right:auto;left:.35rem;font-size:calc(var(--u)*8.5);padding:.2em .5em;box-shadow:0 0 0 .12rem #002a33}.net .pg{display:none}.net.me .pg,.net.off{display:flex}.net.pp{display:none}}
 @media(orientation:landscape){.pl.has .net{display:none}}
 .ck2{display:block;font-size:.72em;font-weight:600;opacity:.8}
 #box .emos{max-width:none}
 #tbh{font-weight:800;color:#ffd01f;min-height:1.4em}
+.tag.ok{background:#07853a!important;color:#fff!important}.tag.no{background:#0006!important;color:#fff!important}.who.s2 .tag.no{background:#0004!important}
+.fillrow{max-width:44rem;width:100%;margin:auto;grid-template-columns:auto minmax(0,1fr);align-items:center;display:grid}.fillrow h3{text-align:center}
+@media(max-width:600px){.fillrow{grid-template-columns:1fr}}
+.ov-room .go{position:static}
 </style>
 <section id="menu"><div id="scr"></div></section>
 </main>
@@ -307,7 +311,7 @@ const LUCK=[.4,.55,.75,1];
 function draw(p,ban){if(!alone(p)){p.miss=0;return ri(1,6)}
  const m=p.miss||0;if(ban!==6&&rnd()<LUCK[Math.min(3,m)]){p.miss=0;return 6}let n;do n=ri(1,5);while(n===ban);p.miss=m+1;return n}
 /* casas que o peão anda com este dado: só o dele é multiplicado */
-const dist=(t,n)=>n*(t.mult||1);
+const dist=(t,n)=>{const m=t.mult||1;return m>1&&t.p>=0&&t.p+n*m>GOAL?n:n*m};
 function can(G,t,raw){if(t.frozen||t.p===GOAL)return false;return t.p<0?raw===6:t.p+dist(t,raw)<=GOAL}
 const legal=(G,raw=G.raw)=>cur(G).tokens.map((t,i)=>can(G,t,raw)?i:-1).filter(i=>i>=0);
 function endTurn(G,ev){for(const t of cur(G).tokens)if(t.frozen)t.frozen--;
@@ -335,15 +339,22 @@ function clash(G,s,i,ev){const t=G.players[s].tokens[i],c=cell(s,t.p);
   if(f){t.fire=0;f[2].frozen=0;ev.push({e:'melt',s,i,v:[f[0],f[1]]});return true}}
  if(STAR.has(c))return true;
  const foes=[];G.players.forEach((p,k)=>p&&k!==s&&p.tokens.forEach((u,j)=>cell(k,u.p)===c&&foes.push([k,j,u])));
- /* inimigo parado em chamas queima quem chega */
- const hot=t.fire?null:foes.find(f=>f[2].fire);
- if(hot){if(!t.shield){hot[2].fire=0;kill(G,s,i,hot[0],'fire',ev);return false}
-  t.shield=0;ev.push({e:'block',s,i})}
- /* só UM peão sai por jogada: primeiro quem está sem proteção (o mais avançado), depois um escudo, por fim o gelo */
- const rest=foes.filter(f=>t.fire||!f[2].fire),free=rest.filter(f=>!f[2].frozen&&!f[2].shield).sort((a,b)=>b[2].p-a[2].p)[0];
- if(free){const burn=t.fire;kill(G,free[0],free[1],s,burn?'fire':'hit',ev);if(burn)t.fire=0;G.bonus=true;return true}
- const sh=rest.find(f=>!f[2].frozen);if(sh){sh[2].shield=0;ev.push({e:'block',s:sh[0],i:sh[1]});return true}
- if(rest[0])ev.push({e:'iced',s:rest[0][0],i:rest[0][1]});
+ const live=foes.filter(f=>!f[2].frozen);
+ /* inimigo parado em chamas: queima quem chega sem proteção; contra escudo, os dois perdem o poder */
+ if(!t.fire){const hot=live.find(f=>f[2].fire);
+  if(hot){hot[2].fire=0;if(!t.shield){kill(G,s,i,hot[0],'fire',ev);return false}
+   t.shield=0;ev.push({e:'block',s,i,vs:1});ev.push({e:'lose',w:'fire',s:hot[0],i:hot[1]});return true}}
+ /* só UM peão sai por jogada, primeiro o mais avançado sem escudo; quem captura gasta um poder: primeiro o fogo, depois o escudo */
+ const bare=live.filter(f=>!f[2].shield).sort((a,b)=>b[2].p-a[2].p)[0];
+ if(bare){const burn=t.fire;kill(G,bare[0],bare[1],s,burn?'fire':'hit',ev);if(burn)t.fire=0;else if(t.shield){t.shield=0;ev.push({e:'block',s,i,spent:1})}G.bonus=true;return true}
+ /* todos com escudo: escudo contra escudo ou contra fogo, os dois perdem; sem proteção, quem chega volta para casa */
+ const sh=live[0];
+ if(sh){sh[2].shield=0;ev.push({e:'block',s:sh[0],i:sh[1],vs:1});
+  if(t.fire){t.fire=0;ev.push({e:'lose',w:'fire',s,i})}
+  else if(t.shield){t.shield=0;ev.push({e:'block',s,i,vs:1})}
+  else{kill(G,s,i,sh[0],'hit',ev);return false}
+  return true}
+ if(foes[0])ev.push({e:'iced',s:foes[0][0],i:foes[0][1]});
  return true}
 function land(G,s,i,ev){const t=G.players[s].tokens[i];if(!clash(G,s,i,ev))return;
  const c=cell(s,t.p),w=G.powers[c];if(!w)return;
@@ -386,7 +397,7 @@ const walked=p=>p.tokens.reduce((n,t)=>n+t.p,0);
 function better(a,b){return b.kills-a.kills||a.deaths-b.deaths||(a.stuck||0)-(b.stuck||0)||(b.got||0)-(a.got||0)||walked(b)-walked(a)}
 function move(G,i){const s=G.turn,p=cur(G),t=p.tokens[i],ev=[],from=t.p;
  if(!legal(G).includes(i))throw Error('jogada inválida');
- G.phase='moving';const mult=from<0?1:t.mult||1;t.p=from<0?0:from+dist(t,G.raw);t.mult=1;p.out=true;ev.push({e:'step',s,i,from,to:t.p,mult,raw:G.raw});
+ G.phase='moving';const d=from<0?0:dist(t,G.raw),mult=from<0?1:d/G.raw;t.p=from<0?0:from+d;t.mult=1;p.out=true;ev.push({e:'step',s,i,from,to:t.p,mult,raw:G.raw});
  if(t.p===GOAL)arrive(G,s,i,ev);
  else if(t.p<=LAST)land(G,s,i,ev);
  return G.phase==='pick'?ev:after(G,ev)}
@@ -398,7 +409,7 @@ function score(G,i,n){const s=G.turn,t=cur(G).tokens[i],to=t.p<0?0:t.p+dist(t,n)
  if(t.p<0)return 48;if(to===GOAL)return 75;if(to>LAST)return t.p<=LAST?34+danger(G,s,t.p)*8:4+to*.1;
  const c=cell(s,to);if(STAR.has(c))v+=18;else{
   let burnt=false;G.players.forEach((q,k)=>q&&k!==s&&q.tokens.forEach(u=>{if(cell(k,u.p)!==c)return;
-   if(u.fire&&!t.fire){if(!t.shield)burnt=true}else if(u.frozen);else if(u.shield)v+=6;else v+=55+u.p*.8}));
+   if(u.frozen)return;if(u.fire&&!t.fire){if(!t.shield)burnt=true;else v-=5}else if(u.shield){if(t.fire||t.shield)v-=4;else burnt=true}else v+=55+u.p*.8-(t.shield&&!t.fire?6:0)}));
   if(burnt)return-60-t.p;
   v+={tnt:t.shield?-6:-50-t.p,rocket:30,tramp:24,fire:t.fire?0:14,shield:t.shield?0:18,ice:t.shield?-4:t.fire?-1:-9,x2:12,x3:15,magic:26,super:95}[G.powers[c]]||0;
   if(!t.shield)v-=danger(G,s,to)*(6+to*.35)}
@@ -424,8 +435,8 @@ sk:svg('<path fill-rule="evenodd" d="M12 2C6.500 2 3 5.800 3 10.500c0 3 1.500 5 
 son:svg('<path d="M3 9v6h4l6 5V4L7 9zM16 8c1.500 1 2.300 2.400 2.300 4s-.8 3-2.300 4zM17 3.500c3 1.600 5 4.800 5 8.500s-2 6.900-5 8.500l-.8-1.800c2.200-1.300 3.700-3.800 3.700-6.700s-1.500-5.400-3.700-6.700z"/>'),
 fx:svg('<path d="M12 1l2.600 7.200L22 9l-5.600 4.700L18.200 22 12 17.300 5.800 22l1.800-8.300L2 9l7.400-.8z"/>'),mu:svg('<path d="M20 2v14.500a3.500 3.500 0 11-2.400-3.300V7.500L9.400 9.300v9.200A3.500 3.500 0 117 15.200V5z"/>'),sn:svg('<path d="M10.800 1h2.400v4.200l3-2 1.300 2-4.300 2.900v2.300l2-1.200.3-5.200 2.400.1-.2 3.600 3.600-2.100 1.200 2.100-3.600 2.100 3.200 1.600-1.100 2.200-4.600-2.400-2 1.200 2 1.200 4.600-2.400 1.100 2.200-3.200 1.600 3.600 2.100-1.200 2.100-3.600-2.100.2 3.600-2.400.1-.3-5.200-2-1.200v2.300l4.300 2.900-1.300 2-3-2V23h-2.400v-4.200l-3 2-1.300-2 4.300-2.900v-2.300l-2 1.200-.3 5.200-2.400-.1.2-3.600-3.600 2.100-1.200-2.100 3.600-2.100-3.200-1.600 1.100-2.200 4.600 2.400 2-1.200-2-1.200-4.600 2.400-1.100-2.200 3.200-1.600L1.600 7.200l1.200-2.100 3.600 2.100-.2-3.600 2.400-.1.3 5.200 2 1.200V8.100L6.500 5.200l1.300-2 3 2z"/>'),bo:svg('<path d="M13.500 1L4 13.500h6L8.500 23 20 9.500h-7z"/>'),sof:svg('<path d="M3 9v6h4l6 5V4L7 9zM15.500 9L17 7.500l2 2 2-2L22.500 9l-2 2.500 2 2.500-1.500 1.500-2-2-2 2-1.500-1.500 2-2.500z"/>')};
 const POW={tramp:['Trampolim','Pula para uma das 3 próximas estrelas, onde o peão fica seguro. Sem estrela à frente, pula 1 casa.'],rocket:['Foguete','Voa para uma casa sorteada, de 12 a 24 para a frente. Se cair em outro poder, ele ativa na hora.'],
-tnt:['TNT','Explode e volta para casa. Só o escudo salva.'],x2:['X2','O próximo dado deste peão vale o dobro. Só ele pode usar.'],x3:['X3','O próximo dado deste peão vale o triplo. Só ele pode usar.'],
-fire:['Fogo','Fica em chamas até queimar um inimigo. Quem cair na casa dele volta para casa pegando fogo. Fogo e gelo se anulam.'],shield:['Escudo','Protege uma vez de captura, fogo, TNT ou gelo.'],
+tnt:['TNT','Explode e volta para casa. Só o escudo salva.'],x2:['X2','O próximo dado deste peão vale o dobro. Só ele pode usar. Perto do triângulo, se passar do fim, vale o número normal.'],x3:['X3','O próximo dado deste peão vale o triplo. Só ele pode usar. Perto do triângulo, se passar do fim, vale o número normal.'],
+fire:['Fogo','Fica em chamas até queimar um inimigo. Quem cair na casa dele volta para casa pegando fogo. Fogo e gelo se anulam. Pode ter fogo e escudo juntos: cada captura gasta um, primeiro o fogo.'],shield:['Escudo','Protege de captura, fogo, TNT ou gelo, e some depois de usar. Com escudo, você captura quem não tem e perde o escudo. Escudo contra escudo ou contra fogo, os dois perdem o poder. Sem proteção na casa de quem tem escudo, você volta para casa.'],
 ice:['Gelo','Fica congelado uma rodada: não joga, mas ninguém o tira dali. Quem tem escudo não congela, mas perde o escudo.'],magic:['Dado com estrela','Você escolhe um número de 1 a 6 e joga na hora.'],super:['Super força','Aparece uma única vez por partida. O peão vira gigante, corre de 12 a 26 casas e manda para casa todo inimigo do caminho. Nem estrela, escudo, fogo ou gelo seguram.'],star:['Estrela','Casa segura. Ninguém é capturado nem queimado aqui.']};
 /* ---------- dados salvos neste aparelho ---------- */
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},store=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch{}};
@@ -733,7 +744,7 @@ const jingle=(n=8,v=.05)=>{if(!BK&&FXB['j'+n])return play1(FXB['j'+n]);for(let i
 /* liga ou desliga o tema */
 function theme(on){on=!!on;dirty=1;if(XM!==on){XM=on;document.body.classList.toggle('xmas',on);base=null;FXI={};for(const k in SPR)delete SPR[k];for(const k in PIC)delete PIC[k];seq=[];if(!on&&snowC)snowC.clearRect(0,0,innerWidth,innerHeight)}vol()}
 const FACEX=[];const faceOf=s=>XM?FACEX[s]||(FACEX[s]=(()=>{const a=document.createElement('canvas');a.width=a.height=160;const c=a.getContext('2d');c.translate(76,144);c.scale(100,100);capPawn(c,s);return a.toDataURL()})()):FACE[s];
-const POWX={tramp:['Trampolim do duende','O duende te joga para uma das 3 próximas estrelas, onde o peão fica seguro. Sem estrela à frente, pula 1 casa.'],rocket:['Renas do Papai Noel','O trenó leva o peão de 12 a 24 casas para a frente. Se cair em outro poder, ele ativa na hora.'],tnt:['Bomba de Natal','Explode e volta para casa. Só a guirlanda salva.'],fire:['Lareira','Fica em chamas até queimar um inimigo. Quem cair na casa dele volta para casa pegando fogo. Fogo e gelo se anulam.'],shield:['Escudo de guirlanda','Protege uma vez de captura, fogo, bomba ou gelo.'],ice:['Papai Noel congelado','Vira um Papai Noel no gelo por uma rodada: não joga, mas ninguém o tira dali. Quem tem guirlanda não congela, mas perde a guirlanda.'],magic:['Caixa de presente','Abra o presente: escolha um número de 1 a 6 e jogue na hora.'],super:['Bola de neve do Papai Noel','Aparece 2 vezes por partida. O Papai Noel joga uma bola gigante que rola de 12 a 26 casas e congela por uma rodada todo inimigo do caminho. Quem tem guirlanda não congela, mas perde a guirlanda.'],star:['Estrela de Natal','Casa segura. Ninguém é capturado nem queimado aqui.']};
+const POWX={tramp:['Trampolim do duende','O duende te joga para uma das 3 próximas estrelas, onde o peão fica seguro. Sem estrela à frente, pula 1 casa.'],rocket:['Renas do Papai Noel','O trenó leva o peão de 12 a 24 casas para a frente. Se cair em outro poder, ele ativa na hora.'],tnt:['Bomba de Natal','Explode e volta para casa. Só a guirlanda salva.'],fire:['Lareira','Fica em chamas até queimar um inimigo. Quem cair na casa dele volta para casa pegando fogo. Fogo e gelo se anulam. Pode ter fogo e guirlanda juntos: cada captura gasta um, primeiro o fogo.'],shield:['Escudo de guirlanda','Protege de captura, fogo, bomba ou gelo, e some depois de usar. Com guirlanda, você captura quem não tem e perde a guirlanda. Guirlanda contra guirlanda ou contra fogo, os dois perdem o poder. Sem proteção na casa de quem tem guirlanda, você volta para casa.'],ice:['Papai Noel congelado','Vira um Papai Noel no gelo por uma rodada: não joga, mas ninguém o tira dali. Quem tem guirlanda não congela, mas perde a guirlanda.'],magic:['Caixa de presente','Abra o presente: escolha um número de 1 a 6 e jogue na hora.'],super:['Bola de neve do Papai Noel','Aparece 2 vezes por partida. O Papai Noel joga uma bola gigante que rola de 12 a 26 casas e congela por uma rodada todo inimigo do caminho. Quem tem guirlanda não congela, mas perde a guirlanda.'],star:['Estrela de Natal','Casa segura. Ninguém é capturado nem queimado aqui.']};
 const pw=k=>XM&&POWX[k]||POW[k];
 
 /* ---------- tabuleiro ---------- */
@@ -826,6 +837,9 @@ function draw(dt){if(!base)return;cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,
   if(t.shield){if(LEAN)into('b',()=>bubble({i:0}));else bubble(t)}
   if(t.mult>1&&!t.sum)pill(.42,-1.08,.0055,'×'+t.mult);
   cx.restore()}
+ /* casa de estrela ocupada: estrelinha no canto, para todos lembrarem que ali é seguro */
+ {const seen={};for(const t of L){if(t.busy||t.p<0||t.p>E.LAST)continue;const c=E.cell(t.s,t.p);if(!E.STAR.has(c)||seen[c])continue;seen[c]=1;const[r,q]=E.TRACK[c],x=q+.9,y=r+.1;
+  circ(cx,x,y,.29,'#12343a');starPath(cx,x,y,.23);cx.fillStyle='#ffd01f';cx.fill();cx.lineWidth=.035;cx.strokeStyle='#7a4a00';cx.stroke()}}
  if(human){const t=T[G.turn][lg[sel]],top=t.y-(XM?1.36:1.27)*t.z,b=RM?0:Math.abs(Math.sin(clock*5))*.16,up=top-.95<-.4;
   cx.save();if(up){cx.translate(t.x,t.y+.2+b);cx.scale(1,-1);cx.translate(0,-.8)}else cx.translate(t.x,Math.max(-.3,top-.92-b));
   cx.beginPath();cx.moveTo(-.15,0);cx.lineTo(.15,0);cx.lineTo(.15,.36);cx.lineTo(.38,.36);cx.lineTo(0,.8);cx.lineTo(-.38,.36);cx.lineTo(-.15,.36);cx.closePath();cx.lineJoin='round';cx.lineWidth=.17;cx.strokeStyle='#000';cx.stroke();cx.fillStyle='#ffd01f';cx.fill();cx.restore()}
@@ -898,7 +912,8 @@ async function play(ev){for(const e of ev){const t=e.s!=null&&e.i!=null?V.tok[e.
   else{SFX.hit();shake=.25;puff(t.x,t.y-.4,24,[COL[e.s],LITE[e.s],'#fff'],4);say(`${nm(e.by)} capturou ${nm(e.s)}!`)}
   panels();rumble(e.s,500);if(e.by!=null)rumble(e.by,180);await goHome(e);break}
  case'melt':{const v=e.v&&V.tok[e.v[0]][e.v[1]];say('Fogo e gelo se anularam!',v?'O fogo apagou e o outro peão descongelou':'O fogo apagou e o gelo derreteu');SFX.steam();for(let i=0;i<3;i++){steam(t,'#e6f4fb');await wait(130)}t.fire=0;if(v){v.frozen=0;v.ice=null;shatter(v.x,v.y)}await wait(800);break}
- case'block':SFX.shield();t.shield=0;puff(t.x,t.y-.5,20,['#6fdbe4','#fff','#2aa7b8'],4);say(XM?'A guirlanda segurou!':'O escudo segurou!',e.ice?'Não congelou, mas perdeu a proteção':`O peão de ${nm(e.s)} ficou no lugar`);await wait(750);break;
+ case'block':{SFX.shield();t.shield=0;puff(t.x,t.y-.5,20,['#6fdbe4','#fff','#2aa7b8'],4);const W=XM?'a guirlanda':'o escudo';say(e.spent?`${nm(e.s)} gastou ${W}`:e.vs?`${nm(e.s)} perdeu ${W}`:XM?'A guirlanda segurou!':'O escudo segurou!',e.ice?'Não congelou, mas perdeu a proteção':e.spent?'Capturou, e a proteção acabou':e.vs?'A proteção segurou o choque e acabou':`O peão de ${nm(e.s)} ficou no lugar`);await wait(750);break}
+ case'lose':SFX.steam();for(let k=0;k<3;k++){steam(t,'#cfd8dc');await wait(120)}t.fire=0;say(`O fogo de ${nm(e.s)} apagou`,'Fogo contra proteção: os dois perdem o poder');await wait(650);break;
  case'iced':SFX.ice();say('Peão congelado','Ninguém pode tirá-lo dali');await wait(650);break;
  case'power':{const[r,q]=E.TRACK[e.c];delete V.powers[e.c];puff(q+.5,r+.5,14,['#fff',TILE[e.w],'#ffb020'],3,.5,1,.1);say(pw(e.w)[0]+'!',e.w==='tnt'||e.w==='super'?'':pw(e.w)[1]);
   if(e.w==='x2'||e.w==='x3'){SFX.good();t.mult=+e.w[1];await wait(900)}
@@ -950,7 +965,7 @@ async function loop(){const me=++run;let again=false;while(me===run){
  else ev=await human(p);
  glow(null);again=ev.some(e=>e.e==='again');await play(ev)}}
 /* mensagem acompanha o peão selecionado: 3 casas, ou 3 × 2 = 6 casas */
-function sayPick(){const p=E.cur(G),t=p.tokens[waiter.legal[sel]],m=t.p<0?1:t.mult||1,n=G.raw*m,k=t.p<0?'Sair de casa':m>1?`${G.raw} × ${m} = ${n} casas`:`${n} ${n>1?'casas':'casa'}`;say(k+': escolha o peão',tip(1,p))}
+function sayPick(){const p=E.cur(G),t=p.tokens[waiter.legal[sel]],m=t.p<0?1:E.dist(t,G.raw)/G.raw,n=G.raw*m,k=t.p<0?'Sair de casa':m>1?`${G.raw} × ${m} = ${n} casas`:`${n} ${n>1?'casas':'casa'}`;say(k+': escolha o peão',tip(1,p))}
 let how=TV?'tv':matchMedia('(pointer:coarse)').matches?'touch':'key';
 const tip=(k,p)=>({pad:['Aperte A para jogar o dado','Direcional escolhe, A confirma'],tv:['Aperte OK no controle remoto','Setas escolhem, OK confirma'],touch:['Toque no dado','Toque no peão'],key:['Aperte Enter ou clique no dado','Use as setas e Enter, ou clique no peão']})[p.pad!=null?'pad':how][k];
 function human(p){const L=G.phase==='choose'?E.legal(G):[];
@@ -1218,7 +1233,11 @@ function netErr(m){
  if(modal==='name'&&(m.code==='full'||m.code==='none')){if(tbox&&tbox.code)return tbox.hint(m.msg);close()}
  toast(m.msg);if(m.code==='full'&&ON.view==='list')netSend({t:'list'})}
 
-function roomMsg(m){const first=!ON.room;ON.room=m;ON.me=m.me;
+/* o que ainda impede o dono de começar (o servidor confere de novo) */
+function roomProblem(R){const H=R.seats.map((x,i)=>[x,i]).filter(([x])=>x.k==='h'),w=H.filter(([x,i])=>i!==R.host&&!x.ready);
+ if(w.length)return w.length===1?`Esperando ${w[0][0].name} ficar pronto`:`Esperando ${w.length} pessoas ficarem prontas`;
+ if(R.fill==='people'&&H.length<2)return'Só pessoas: chame pelo menos mais 1 pessoa';return''}
+function roomMsg(m){const first=!ON.room,rc=x=>x?x.seats.filter(s=>s.ready).length:0;if(!first&&m.host===m.me&&m.state==='wait'&&rc(m)>rc(ON.room))SFX.good();ON.room=m;ON.me=m.me;
  if(m.state==='wait'){
   if(G||ON.live)offGame();
   if(modal==='name'||modal==='info')close();
@@ -1252,7 +1271,7 @@ async function loopOn(){const me=++run;let again=false;while(me===run){
  if(!m.acked)netSend({t:'done',n:m.n})}}
 const act=(k,x)=>ON.live?(netSend(k==='pick'?{t:k,n:x}:{t:k,i:x}),null):E[k](G,x);
 
-function netTag(s){const x=ON.room&&ON.room.seats[s];if(!x||x.k==='f')return'';if(x.k==='b')return`<i class="net">${ROB} Bot</i>`;if(x.off)return`<i class="net off">${OFF} Caiu</i>`;return`<i class="net${s===ON.me?' me':''}">${s===ON.me?'Você ':''}${pingTxt(x.ping)}</i>`}
+function netTag(s){const x=ON.room&&ON.room.seats[s];if(!x||x.k==='f')return'';if(x.k==='b')return`<i class="net">${ROB} Bot</i>`;if(x.off)return`<i class="net off">${OFF} Caiu</i>`;return`<i class="net${s===ON.me?' me':' pp'}">${s===ON.me?'Você ':''}${pingTxt(x.ping)}</i>`}
 function showEmo(s,k){const t=G&&ON.live?$('p'+s):$('os'+s);if(!t||!EMO[k])return;const r=t.getBoundingClientRect(),e=document.createElement('div');e.className='emo';e.textContent=EMO[k];
  e.style.left=(r.left+r.width/2)+'px';e.style.top=(r.top+Math.min(r.height/2,90))+'px';document.body.append(e);setTimeout(()=>e.remove(),3000);tone(880,.06,{v:.05});tone(1320,.08,{at:.07,v:.04})}
 function emoBox(back){open('emo',`<h2>Emojis</h2><p>Todo mundo na sala vê por 3 segundos, ao lado do seu painel.</p><div class="emos">${EMO.map((e,i)=>`<button data-k="${i}" aria-label="Emoji ${e}">${e}</button>`).join('')}</div><button class="btn" id="eBack">Voltar</button>`,back);
@@ -1300,14 +1319,18 @@ function onMenu(){let f=document.activeElement&&document.activeElement.id;const 
   h=hd(ON.edit?'Ajustes da sala':'Criar sala')+`<div class="six">${box('Modo de jogo',opt('mPow',c.mode==='power','Poderes')+opt('mCla',c.mode==='classic','Clássico'),'w6')}${ON.edit?'':`<div class="opt w6"><h3>Senha</h3><div class="seg"><button id="pw" aria-label="Senha: ${ON.pass?'com senha':'sem senha'}">${ON.pass?LOCK+' '+esc(ON.pass):'Sem senha'}<small class="ck2">${ON.pass?'Toque para trocar':'Toque para pôr uma senha'}</small></button>${ON.pass?'<button id="pw0">Tirar a senha</button>':'<button id="pw1" aria-pressed="true">Sala aberta<small class="ck">'+TICK+' Escolhida</small></button>'}</div></div>`}
   ${box('Como os peões saem no começo?',opt('gSix',!c.quick,'Só tirando 6 no dado')+opt('gOne',!!c.quick,'Cada um já começa com 1 peão'),'w6')}${box('E se todos voltarem para casa?',opt('fSix',!c.free,'Precisa tirar 6 de novo')+opt('fOne',!!c.free,'Escolhe um peão e sai'),'w6')}${M.map(m=>box(m[0],m[1],'w'+12/M.length+(m[0]==='Modo Natal'?' nat':''))).join('')}</div>
   <button class="btn main go" id="oMake">${ON.edit?'Salvar ajustes':'Criar sala'}</button>`}
- else if(v==='room'){const R=ON.room;if(!R){ON.view='list';return onMenu()}const host=R.host===ON.me,used=R.seats.filter(s=>s.k!=='f').length,O=R.opt;
-  const sum=[R.mode==='power'?'Poderes':'Clássico',O.quick?'começa com 1 peão':'sai tirando 6',O.free?'escolhe peão ao voltar':'',R.mode==='power'&&O.sup?'super força':'',O.xmas?'Natal':'',O.fast?'rápido':'',R.lock?'com senha':''].filter(Boolean).join(' · ');
+ else if(v==='room'){const R=ON.room;if(!R){ON.view='list';return onMenu()}const host=R.host===ON.me,O=R.opt,mine=R.seats[ON.me]||{},hn=R.seats[R.host]?R.seats[R.host].name:'o dono',prob=roomProblem(R),bots=R.fill!=='people';
+  const sum=[R.mode==='power'?'Poderes':'Clássico',O.quick?'começa com 1 peão':'sai tirando 6',O.free?'escolhe peão ao voltar':'',R.mode==='power'&&O.sup?'super força':'',O.xmas?'Natal':'',O.fast?'rápido':'',R.lock?'com senha':'',host?'':bots?'cores vazias com bots':'só pessoas'].filter(Boolean).join(' · ');
   h=hd('Sala de espera','Sair')+`<div class="ocode" aria-label="Código da sala ${R.code.split('').join(' ')}">${R.code}</div><p class="sub">Passe este código para os amigos. ${esc(sum)}</p>
-  <div class="cards">${R.seats.map((x,i)=>{const me=i===ON.me,tag=x.k==='h'?(me?'Você':x.off?OFF+'Caiu':MAN+'Pessoa'):x.k==='b'?ROB+'Bot':'Livre',B=[];
-   if(x.k==='f'){B.push(`<button class="btn sm" id="st${i}">Sentar aqui</button>`);if(host)B.push(`<button class="btn sm" id="bo${i}">${ROB} Pôr bot</button>`)}else if(x.k==='b'&&host)B.push(`<button class="btn sm" id="bx${i}">Tirar bot</button>`);
-   return`<div class="who s${i} ${x.k!=='f'?'on':''} ${me?'me':''}" id="os${i}" style="--c:${COL[i]}"><div class="card2"><img src="${faceOf(i)}" alt=""><b>${x.k==='h'?esc(x.name):x.k==='b'?NAME[i]:NAME[i]}</b><span class="tag">${tag}</span>${R.host===i?`<span class="crown" title="Dono da sala">${CROWN}</span>`:''}<span class="pgs" id="pg${i}">${x.k==='h'&&!x.off?pingTxt(x.ping):''}</span></div>${B.join('')}</div>`}).join('')}</div>
+  ${host?`<div class="opt fillrow"><h3>Cores vazias</h3><div class="seg">${opt('fiB',bots,'Completar com bots')}${opt('fiP',!bots,'Só pessoas')}</div></div>`:''}
+  <div class="cards">${R.seats.map((x,i)=>{const me=i===ON.me,B=[];let tag;
+   if(x.k==='h')tag=x.off?`<span class="tag">${OFF}Caiu</span>`:R.host===i?`<span class="tag">${CROWN}Dono</span>`:x.ready?`<span class="tag ok">${TICK}Pronto</span>`:`<span class="tag no">Ainda não</span>`;
+   else if(x.k==='b')tag=`<span class="tag">${ROB}Bot</span>`;else tag=`<span class="tag">${bots?ROB+'Bot vai jogar':'Livre'}</span>`;
+   if(x.k==='f')B.push(`<button class="btn sm" id="st${i}">Sentar aqui</button>`);else if(x.k==='b'&&host)B.push(`<button class="btn sm" id="bx${i}">Tirar bot</button>`);
+   return`<div class="who s${i} ${x.k!=='f'?'on':''} ${me?'me':''}" id="os${i}" style="--c:${COL[i]}"><div class="card2"><img src="${faceOf(i)}" alt=""><b>${x.k==='h'?esc(x.name)+(me?' (você)':''):NAME[i]}</b>${tag}<span class="pgs" id="pg${i}">${x.k==='h'&&!x.off?pingTxt(x.ping):''}</span></div>${B.join('')}</div>`}).join('')}</div>
   <div class="emos" role="group" aria-label="Emojis">${EMO.map((e,i)=>`<button id="em${i}" aria-label="Emoji ${e}">${e}</button>`).join('')}</div>
-  ${host?`<div class="g2 rb"><button class="btn" id="oOpt">Mudar ajustes</button><button class="btn main" id="oGo" ${used<2?'disabled':''}>Começar partida</button></div>${used<2?'<p class="sub">Chame alguém ou ponha um bot para começar.</p>':''}`:`<p class="sub"><b>Esperando ${esc(R.seats[R.host]?R.seats[R.host].name:'o dono')} começar a partida.</b></p>`}`}
+  ${host?`<div class="g2 rb"><button class="btn" id="oOpt">Mudar ajustes</button><button class="btn main" id="oGo" ${prob?'disabled':''}>Começar partida</button></div><p class="sub"><b>${esc(prob||'Todos prontos! Pode começar.')}</b></p>`
+   :`<button class="btn ${mine.ready?'':'main'} go" id="oRdy">${mine.ready?TICK+' Pronto. Toque para cancelar':'Estou pronto'}</button><p class="sub"><b>${mine.ready?`Esperando ${esc(hn)} começar a partida.`:'Aperte em pronto quando estiver preparado.'}</b></p>`}`}
  $('scr').className=cls;$('scr').innerHTML=h;
  const B=$('oBack');if(B)on('oBack',onBackKey);
  if($('oRetry'))on('oRetry',goOnline);if($('oNick'))on('oNick',()=>askNick(false));
@@ -1318,10 +1341,11 @@ function onMenu(){let f=document.activeElement&&document.activeElement.id;const 
  if(v==='create'){const c=ON.cfg,set=(id,k,val)=>{if($(id))on(id,()=>{c[k]=val;store('ludo-oncfg',c);if(k==='xmas'){theme(val);if(val)setTimeout(()=>jingle(6),60)}menu()})};
   set('mPow','mode','power');set('mCla','mode','classic');set('gSix','quick',false);set('gOne','quick',true);set('fSix','free',false);set('fOne','free',true);set('vNorm','fast',false);set('vFast','fast',true);set('uOff','sup',false);set('uOn','sup',true);set('xOff','xmas',false);set('xOn','xmas',true);
   if($('pw'))on('pw',askNewPass);if($('pw1'))on('pw1',askNewPass);if($('pw0'))on('pw0',()=>{ON.pass='';menu();$('pw').focus()});
-  on('oMake',()=>{const m={mode:c.mode,opt:{quick:c.quick,free:c.free,sup:c.mode==='power'&&c.sup,xmas:c.xmas,fast:c.fast}};if(ON.edit){netSend(Object.assign({t:'opts'},m));ON.edit=false;ON.view='room';menu()}else netSend(Object.assign({t:'create',pass:ON.pass},m))})}
+  on('oMake',()=>{const m={mode:c.mode,opt:{quick:c.quick,free:c.free,sup:c.mode==='power'&&c.sup,xmas:c.xmas,fast:c.fast}};if(ON.edit){netSend(Object.assign({t:'opts'},m));ON.edit=false;ON.view='room';menu()}else netSend(Object.assign({t:'create',pass:ON.pass,fill:c.fill||'bots'},m))})}
  if(v==='room'){const R=ON.room;R.seats.forEach((x,i)=>{if($('st'+i))on('st'+i,()=>netSend({t:'seat',s:i}));if($('bo'+i))on('bo'+i,()=>netSend({t:'bot',s:i,on:true}));if($('bx'+i))on('bx'+i,()=>netSend({t:'bot',s:i,on:false}))});
+  if($('oRdy'))on('oRdy',()=>{const m=R.seats[ON.me];netSend({t:'ready',on:!(m&&m.ready)})});const fl=w=>()=>{ON.cfg.fill=w;store('ludo-oncfg',ON.cfg);netSend({t:'fill',fill:w})};if($('fiB'))on('fiB',fl('bots'));if($('fiP'))on('fiP',fl('people'));
   EMO.forEach((e,i)=>on('em'+i,()=>netSend({t:'emoji',k:i})));if($('oGo'))on('oGo',()=>netSend({t:'start'}));if($('oOpt'))on('oOpt',()=>{const O=ON.room.opt;Object.assign(ON.cfg,{mode:ON.room.mode,quick:O.quick,free:O.free,sup:O.sup,xmas:O.xmas,fast:O.fast});ON.edit=true;ON.view='create';menu();$('oMake').focus()})}
- const t=f&&$(f);if(t)t.focus({preventScroll:true});else{const q=k=>$('scr').querySelector(k),a=v==='home'?q('#oNew'):v==='list'?q('.row:not(:disabled)')||q('#oNew'):v==='room'?q('#oGo:not(:disabled)')||q('[id^=st]')||q('#em0'):v==='create'?q('#oMake'):q('button');if(a)a.focus({preventScroll:true})}}
+ const t=f&&$(f);if(t)t.focus({preventScroll:true});else{const q=k=>$('scr').querySelector(k),a=v==='home'?q('#oNew'):v==='list'?q('.row:not(:disabled)')||q('#oNew'):v==='room'?q('#oGo:not(:disabled)')||q('#oRdy')||q('[id^=st]')||q('#em0'):v==='create'?q('#oMake'):q('button');if(a)a.focus({preventScroll:true})}}
 const nickFirst=f=>{if(nick.length<2)return askNick(false);f()};
 function onBackKey(){const v=ON.view;
  if(v==='room')return open('exit',`<h2>Sair da sala?</h2><button class="btn main" id="x1">Ficar</button><button class="btn" id="x2">Sair da sala</button>`,()=>{close();menu()}),on('x1',()=>{close();menu()}),on('x2',leaveRoom);

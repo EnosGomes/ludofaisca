@@ -37,7 +37,7 @@ const LUCK=[.4,.55,.75,1];
 function draw(p,ban){if(!alone(p)){p.miss=0;return ri(1,6)}
  const m=p.miss||0;if(ban!==6&&rnd()<LUCK[Math.min(3,m)]){p.miss=0;return 6}let n;do n=ri(1,5);while(n===ban);p.miss=m+1;return n}
 /* casas que o peão anda com este dado: só o dele é multiplicado */
-const dist=(t,n)=>n*(t.mult||1);
+const dist=(t,n)=>{const m=t.mult||1;return m>1&&t.p>=0&&t.p+n*m>GOAL?n:n*m};
 function can(G,t,raw){if(t.frozen||t.p===GOAL)return false;return t.p<0?raw===6:t.p+dist(t,raw)<=GOAL}
 const legal=(G,raw=G.raw)=>cur(G).tokens.map((t,i)=>can(G,t,raw)?i:-1).filter(i=>i>=0);
 function endTurn(G,ev){for(const t of cur(G).tokens)if(t.frozen)t.frozen--;
@@ -65,15 +65,22 @@ function clash(G,s,i,ev){const t=G.players[s].tokens[i],c=cell(s,t.p);
   if(f){t.fire=0;f[2].frozen=0;ev.push({e:'melt',s,i,v:[f[0],f[1]]});return true}}
  if(STAR.has(c))return true;
  const foes=[];G.players.forEach((p,k)=>p&&k!==s&&p.tokens.forEach((u,j)=>cell(k,u.p)===c&&foes.push([k,j,u])));
- /* inimigo parado em chamas queima quem chega */
- const hot=t.fire?null:foes.find(f=>f[2].fire);
- if(hot){if(!t.shield){hot[2].fire=0;kill(G,s,i,hot[0],'fire',ev);return false}
-  t.shield=0;ev.push({e:'block',s,i})}
- /* só UM peão sai por jogada: primeiro quem está sem proteção (o mais avançado), depois um escudo, por fim o gelo */
- const rest=foes.filter(f=>t.fire||!f[2].fire),free=rest.filter(f=>!f[2].frozen&&!f[2].shield).sort((a,b)=>b[2].p-a[2].p)[0];
- if(free){const burn=t.fire;kill(G,free[0],free[1],s,burn?'fire':'hit',ev);if(burn)t.fire=0;G.bonus=true;return true}
- const sh=rest.find(f=>!f[2].frozen);if(sh){sh[2].shield=0;ev.push({e:'block',s:sh[0],i:sh[1]});return true}
- if(rest[0])ev.push({e:'iced',s:rest[0][0],i:rest[0][1]});
+ const live=foes.filter(f=>!f[2].frozen);
+ /* inimigo parado em chamas: queima quem chega sem proteção; contra escudo, os dois perdem o poder */
+ if(!t.fire){const hot=live.find(f=>f[2].fire);
+  if(hot){hot[2].fire=0;if(!t.shield){kill(G,s,i,hot[0],'fire',ev);return false}
+   t.shield=0;ev.push({e:'block',s,i,vs:1});ev.push({e:'lose',w:'fire',s:hot[0],i:hot[1]});return true}}
+ /* só UM peão sai por jogada, primeiro o mais avançado sem escudo; quem captura gasta um poder: primeiro o fogo, depois o escudo */
+ const bare=live.filter(f=>!f[2].shield).sort((a,b)=>b[2].p-a[2].p)[0];
+ if(bare){const burn=t.fire;kill(G,bare[0],bare[1],s,burn?'fire':'hit',ev);if(burn)t.fire=0;else if(t.shield){t.shield=0;ev.push({e:'block',s,i,spent:1})}G.bonus=true;return true}
+ /* todos com escudo: escudo contra escudo ou contra fogo, os dois perdem; sem proteção, quem chega volta para casa */
+ const sh=live[0];
+ if(sh){sh[2].shield=0;ev.push({e:'block',s:sh[0],i:sh[1],vs:1});
+  if(t.fire){t.fire=0;ev.push({e:'lose',w:'fire',s,i})}
+  else if(t.shield){t.shield=0;ev.push({e:'block',s,i,vs:1})}
+  else{kill(G,s,i,sh[0],'hit',ev);return false}
+  return true}
+ if(foes[0])ev.push({e:'iced',s:foes[0][0],i:foes[0][1]});
  return true}
 function land(G,s,i,ev){const t=G.players[s].tokens[i];if(!clash(G,s,i,ev))return;
  const c=cell(s,t.p),w=G.powers[c];if(!w)return;
@@ -116,7 +123,7 @@ const walked=p=>p.tokens.reduce((n,t)=>n+t.p,0);
 function better(a,b){return b.kills-a.kills||a.deaths-b.deaths||(a.stuck||0)-(b.stuck||0)||(b.got||0)-(a.got||0)||walked(b)-walked(a)}
 function move(G,i){const s=G.turn,p=cur(G),t=p.tokens[i],ev=[],from=t.p;
  if(!legal(G).includes(i))throw Error('jogada inválida');
- G.phase='moving';const mult=from<0?1:t.mult||1;t.p=from<0?0:from+dist(t,G.raw);t.mult=1;p.out=true;ev.push({e:'step',s,i,from,to:t.p,mult,raw:G.raw});
+ G.phase='moving';const d=from<0?0:dist(t,G.raw),mult=from<0?1:d/G.raw;t.p=from<0?0:from+d;t.mult=1;p.out=true;ev.push({e:'step',s,i,from,to:t.p,mult,raw:G.raw});
  if(t.p===GOAL)arrive(G,s,i,ev);
  else if(t.p<=LAST)land(G,s,i,ev);
  return G.phase==='pick'?ev:after(G,ev)}
@@ -128,7 +135,7 @@ function score(G,i,n){const s=G.turn,t=cur(G).tokens[i],to=t.p<0?0:t.p+dist(t,n)
  if(t.p<0)return 48;if(to===GOAL)return 75;if(to>LAST)return t.p<=LAST?34+danger(G,s,t.p)*8:4+to*.1;
  const c=cell(s,to);if(STAR.has(c))v+=18;else{
   let burnt=false;G.players.forEach((q,k)=>q&&k!==s&&q.tokens.forEach(u=>{if(cell(k,u.p)!==c)return;
-   if(u.fire&&!t.fire){if(!t.shield)burnt=true}else if(u.frozen);else if(u.shield)v+=6;else v+=55+u.p*.8}));
+   if(u.frozen)return;if(u.fire&&!t.fire){if(!t.shield)burnt=true;else v-=5}else if(u.shield){if(t.fire||t.shield)v-=4;else burnt=true}else v+=55+u.p*.8-(t.shield&&!t.fire?6:0)}));
   if(burnt)return-60-t.p;
   v+={tnt:t.shield?-6:-50-t.p,rocket:30,tramp:24,fire:t.fire?0:14,shield:t.shield?0:18,ice:t.shield?-4:t.fire?-1:-9,x2:12,x3:15,magic:26,super:95}[G.powers[c]]||0;
   if(!t.shield)v-=danger(G,s,to)*(6+to*.35)}

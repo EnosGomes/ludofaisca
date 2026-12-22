@@ -1,0 +1,15 @@
+{
+ "id": "com.enosgomes.ludofaisca",
+ "version": "1.5.0",
+ "vendor": "Enos Gomes",
+ "type": "web",
+ "main": "index.html",
+ "title": "Ludo Faísca",
+ "icon": "icon.png",
+ "largeIcon": "largeIcon.png",
+ "bgColor": "#004551",
+ "resolution": "1920x1080",
+ "disableBackHistoryAPI": true,
+ "requiredMemory": 200,
+ "requiredACG": []
+}
