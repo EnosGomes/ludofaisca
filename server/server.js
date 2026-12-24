@@ -397,6 +397,24 @@ function drop(d) {
   fixHost(r); tellRoom(r); checkEmpty(r); pump(r);
 }
 
+/* ---------- números para o painel do Tito Games: só totais, nunca códigos, apelidos ou senhas ---------- */
+const PLAN = { mb: +process.env.LIMITE_MEMORIA_MB || 512, cpu: +process.env.LIMITE_CPU || 0.1 }; /* plano gratuito do Render */
+let cpuWas = process.cpuUsage(), cpuAt = now(), cpuUse = 0;
+setInterval(() => {
+  const c = process.cpuUsage(cpuWas), t = now();
+  cpuUse = (c.user + c.system) / 1000 / (t - cpuAt) / PLAN.cpu; cpuWas = process.cpuUsage(); cpuAt = t;
+}, 15000).unref();
+function status() {
+  let n = 0; for (const r of rooms.values()) n += online(r).length;
+  const local = [...hubs.values()].filter(h => h.ws);
+  return {
+    jogo: 'Ludo Faísca', salas: { abertas: rooms.size, limite: LIMIT.rooms },
+    pessoas: { agora: n, limite: LIMIT.rooms * LIMIT.seats, porSala: LIMIT.seats },
+    controles: { jogos: local.length, celulares: local.reduce((a, h) => a + h.phones.filter(Boolean).length, 0), limite: 300 },
+    maquina: { memoriaMB: Math.round(process.memoryUsage().rss / 1048576), memoriaLimiteMB: PLAN.mb, cpu: Math.round(cpuUse * 100) / 100, ligadoHaSegundos: Math.round(process.uptime()) }
+  };
+}
+
 /* ---------- HTTP: saúde, o próprio jogo e a conexão ---------- */
 const GAME = ['../index.html', 'public/index.html'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f));
 const server = http.createServer((req, res) => {
@@ -404,6 +422,9 @@ const server = http.createServer((req, res) => {
   if (u === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); return res.end('ok ' + rooms.size); }
   /* o portal Tito Games carrega esta imagem para saber se o servidor já acordou */
   if (u === '/acordado.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>'); }
+  if (u === '/status') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(status())); }
+  /* o painel pergunta aqui primeiro: com o jogo dormindo, o Render responde sozinho e não acorda o servidor */
+  if (u === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); return res.end('# jogo ligado\nUser-agent: *\nAllow: /\n'); }
   if (u === '/controle' || u === '/controle.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return fs.createReadStream(path.join(__dirname, 'controle.html')).pipe(res); }
   if ((u === '/' || u === '/index.html') && GAME) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return fs.createReadStream(GAME).pipe(res); }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Servidor do Ludo Faísca');
@@ -439,4 +460,4 @@ setInterval(() => {
   for (const [id, d] of devices) if (!d.ws && !d.room && (!d.until || d.until < now())) { d.gone = d.gone || now(); if (now() - d.gone > 3600000) devices.delete(id); } else d.gone = 0;
 }, T.ping).unref();
 if (require.main === module) server.listen(PORT, () => console.log('Ludo Faísca online na porta ' + PORT));
-module.exports = { server, rooms, devices, hubs };
+module.exports = { server, rooms, devices, hubs, status };

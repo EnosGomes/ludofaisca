@@ -211,6 +211,9 @@ class Dev {
     ok(ph.got.includes('v120'), 'vibração do jogo chega no celular');
     const bad = await raw(); bad.send(JSON.stringify({ t: 'phone', h: 'ZZZZZZ', s: 0 })); await sleep(50);
     ok(bad.got[0] === 'semjogo', 'código errado avisa o celular');
+    const st = await fetch(URL.replace('ws', 'http') + '/status'), txt = await st.text(), dados = JSON.parse(txt);
+    ok(st.headers.get('access-control-allow-origin') === '*' && dados.salas.limite === 50 && dados.salas.abertas === rooms.size && dados.controles.jogos === 1 && dados.controles.celulares === 1, 'painel recebe os totais: ' + txt);
+    ok(!txt.includes(hub.code) && ![...rooms.keys()].some(c => txt.includes(c)), 'painel não recebe códigos de sala');
     ph.close(); await sleep(100);
     ok(host.got.some(x => x.includes('"poff"')), 'celular desligou: o jogo fica sabendo');
     const ph2 = await raw(); ph2.send(JSON.stringify({ t: 'phone', h: hub.code, s: 1 })); await sleep(50); ph2.send(JSON.stringify({ t: 'bye' })); await sleep(50);
