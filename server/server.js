@@ -402,6 +402,8 @@ const GAME = ['../index.html', 'public/index.html'].map(f => path.join(__dirname
 const server = http.createServer((req, res) => {
   const u = req.url.split('?')[0];
   if (u === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); return res.end('ok ' + rooms.size); }
+  /* o portal Tito Games carrega esta imagem para saber se o servidor já acordou */
+  if (u === '/acordado.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>'); }
   if (u === '/controle' || u === '/controle.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return fs.createReadStream(path.join(__dirname, 'controle.html')).pipe(res); }
   if ((u === '/' || u === '/index.html') && GAME) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return fs.createReadStream(GAME).pipe(res); }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Servidor do Ludo Faísca');
